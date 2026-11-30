@@ -7,7 +7,7 @@ import { randomUUID } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import { promisify } from "util";
-import { AMPHETAMINE_BUNDLE_ID } from "./amphetamine";
+import { AMPHETAMINE_BUNDLE_ID, Status } from "./amphetamine";
 
 export interface AppWatch {
   token: string;
@@ -16,19 +16,25 @@ export interface AppWatch {
   startedAt: number;
 }
 
+// The watch only owns an indefinite session (the kind Keep Awake While App Runs starts). If the session is
+// ended, or replaced by a timed, Trigger or app/date one from Amphetamine itself, the loop lets it be.
 const WATCHER_SCRIPT = `
 STATE="$1"; TOKEN="$2"; EXEC_PREFIX="$3"
 still_ours() { /usr/bin/grep -qF "$TOKEN" "$STATE" 2>/dev/null; }
-session_active() {
+session_ours() {
   /usr/bin/osascript \\
     -e 'if application id "${AMPHETAMINE_BUNDLE_ID}" is not running then return false' \\
-    -e 'tell application id "${AMPHETAMINE_BUNDLE_ID}" to return session is active' 2>/dev/null | /usr/bin/grep -q true
+    -e 'tell application id "${AMPHETAMINE_BUNDLE_ID}" to return (session is active) and (session time remaining = 0)' \\
+    2>/dev/null | /usr/bin/grep -q true
+}
+app_running() {
+  /bin/ps -axo comm= | /usr/bin/awk -v p="$EXEC_PREFIX" 'index($0, p) == 1 { found = 1 } END { exit !found }'
 }
 /bin/sleep 20
 while still_ours; do
-  if ! session_active; then /bin/rm -f "$STATE"; exit 0; fi
-  if ! /bin/ps -axo comm= | /usr/bin/grep -qF "$EXEC_PREFIX"; then
-    still_ours && /usr/bin/osascript -e 'tell application id "${AMPHETAMINE_BUNDLE_ID}" to end session'
+  if ! session_ours; then /bin/rm -f "$STATE"; exit 0; fi
+  if ! app_running; then
+    still_ours && session_ours && /usr/bin/osascript -e 'tell application id "${AMPHETAMINE_BUNDLE_ID}" to end session'
     /bin/rm -f "$STATE"
     exit 0
   fi
@@ -50,6 +56,11 @@ export async function getAppWatch(): Promise<AppWatch | undefined> {
   } catch {
     return undefined;
   }
+}
+
+/** The watch, if it still applies to this status: it only ever owns an indefinite session. */
+export function watchFor(status: Status, watch: AppWatch | undefined): AppWatch | undefined {
+  return status.active && status.kind === "indefinite" ? watch : undefined;
 }
 
 /** Stops watching. The session itself is left alone. */

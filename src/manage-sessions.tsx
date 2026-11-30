@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Color, Icon, Keyboard, List, open, showHUD } from "@raycast/api";
+import { Action, ActionPanel, Color, Icon, Keyboard, List, showHUD, showToast, Toast } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { ReactNode, useState } from "react";
 import {
@@ -6,52 +6,58 @@ import {
   AmphetamineNotInstalledError,
   getStatus,
   launchAmphetamine,
-  setDriveAliveEnabled,
+  openAmphetamine,
   Status,
 } from "./amphetamine";
 import {
-  formatClock,
+  formatClockDay,
   formatMinutes,
   INDEFINITE,
   minutesUntil,
-  parseClockTime,
-  parseDuration,
   parsePresets,
+  parseWhen,
+  type When,
 } from "./duration";
 import {
   describe,
   extend,
   preferences,
-  refreshMenuBar,
   remainingLabel,
   resolveDisplay,
   showError,
   startFor,
   startUntil,
+  startWhen,
   stop,
   toggleClosedDisplay,
   toggleDisplaySleep,
+  toggleDriveAlive,
   toggleTriggers,
 } from "./session";
-import { clearAppWatch, getAppWatch } from "./watcher";
+import { clearAppWatch, getAppWatch, watchFor } from "./watcher";
 
 export default function Command() {
   const [searchText, setSearchText] = useState("");
   const { data, isLoading, revalidate, error } = usePromise(async () => {
     const [status, watch] = await Promise.all([getStatus(), getAppWatch()]);
-    return { status, watch };
+    return { status, watch: watchFor(status, watch) };
   });
   const status = data?.status;
   const presets = parsePresets(preferences().presets);
-  const { data: defaultDisplay = "on" } = usePromise(resolveDisplay);
+  const { data: defaultDisplay = "sleep" } = usePromise(resolveDisplay);
   const otherDisplay = defaultDisplay === "on" ? "sleep" : "on";
 
   /** Runs a session change, then either closes Raycast with a HUD or refreshes the list. */
   async function perform(action: () => Promise<string>, close = true) {
     try {
       const message = await action();
-      if (close) await showHUD(message);
-      else revalidate();
+      if (close) {
+        await showHUD(message);
+      } else {
+        // Stay open, but still say what happened (extend can refuse, toggles change scope).
+        revalidate();
+        await showToast({ style: Toast.Style.Success, title: message });
+      }
     } catch (err) {
       await showError(err);
     }
@@ -86,18 +92,22 @@ export default function Command() {
           shortcut={Keyboard.Shortcut.Common.Remove}
           onAction={() => perform(stop)}
         />
-        <Action
-          title="Add 15 Minutes"
-          icon={Icon.Plus}
-          shortcut={{ modifiers: ["cmd"], key: "=" }}
-          onAction={() => perform(() => extend(15), false)}
-        />
-        <Action
-          title="Add 1 Hour"
-          icon={Icon.PlusCircle}
-          shortcut={{ modifiers: ["cmd", "shift"], key: "=" }}
-          onAction={() => perform(() => extend(60), false)}
-        />
+        {status?.kind === "timed" && (
+          <>
+            <Action
+              title="Add 15 Minutes"
+              icon={Icon.Plus}
+              shortcut={{ modifiers: ["cmd"], key: "=" }}
+              onAction={() => perform(() => extend(15), false)}
+            />
+            <Action
+              title="Add 1 Hour"
+              icon={Icon.PlusCircle}
+              shortcut={{ modifiers: ["cmd", "shift"], key: "=" }}
+              onAction={() => perform(() => extend(60), false)}
+            />
+          </>
+        )}
         <Action
           title={status?.displaySleepAllowed ? "Keep Display Awake" : "Allow Display Sleep"}
           icon={status?.displaySleepAllowed ? Icon.Desktop : Icon.Moon}
@@ -125,8 +135,9 @@ export default function Command() {
     );
   }
 
-  const typedMinutes = parseDuration(searchText);
-  const typedTime = typedMinutes === null ? parseClockTime(searchText) : null;
+  const typed = parseWhen(searchText);
+  const typedMinutes = typed?.kind === "for" ? typed.minutes : typed?.kind === "indefinite" ? INDEFINITE : null;
+  const typedTime = typed?.kind === "until" ? typed.at : null;
   const hasQuery = searchText.trim().length > 0;
 
   return (
@@ -135,7 +146,7 @@ export default function Command() {
       searchText={searchText}
       onSearchTextChange={setSearchText}
       filtering={!(typedMinutes !== null || typedTime)}
-      searchBarPlaceholder="Pick a preset, or type a duration (1h30m) or time (5pm)"
+      searchBarPlaceholder="Pick a preset, or type 2hrs, 1h30, 1159pm, or 1159"
     >
       {typedMinutes !== null && (
         <List.Section title="Start">
@@ -147,7 +158,7 @@ export default function Command() {
             subtitle={
               typedMinutes === INDEFINITE
                 ? undefined
-                : `until ${formatClock(new Date(Date.now() + typedMinutes * 60000))}`
+                : `until ${formatClockDay(new Date(Date.now() + typedMinutes * 60000))}`
             }
             actions={startActions((display) => startFor(typedMinutes, display))}
           />
@@ -157,7 +168,7 @@ export default function Command() {
         <List.Section title="Start">
           <List.Item
             icon={{ source: Icon.Clock, tintColor: Color.Green }}
-            title={`Keep Awake Until ${formatClock(typedTime)}`}
+            title={`Keep Awake Until ${formatClockDay(typedTime)}`}
             subtitle={formatMinutes(minutesUntil(typedTime))}
             actions={startActions((display) => startUntil(typedTime, display))}
           />
@@ -203,23 +214,16 @@ export default function Command() {
 
       {!(typedMinutes !== null || typedTime) && (
         <List.Section title="Presets">
-          {presets.map((minutes) => (
+          {presets.map((preset) => (
             <List.Item
-              key={minutes}
-              icon={Icon.Clock}
-              title={formatMinutes(minutes)}
-              subtitle={`until ${formatClock(new Date(Date.now() + minutes * 60000))}`}
-              keywords={[String(minutes), `${minutes}m`]}
-              actions={startActions((display) => startFor(minutes, display))}
+              key={preset.key}
+              icon={presetIcon(preset.when)}
+              title={preset.title}
+              subtitle={preset.subtitle}
+              keywords={preset.keywords}
+              actions={startActions((display) => startWhen(preset.when, display))}
             />
           ))}
-          <List.Item
-            icon={Icon.Repeat}
-            title="Indefinitely"
-            subtitle="until you end it"
-            keywords={["forever", "infinite", "∞"]}
-            actions={startActions((display) => startFor(INDEFINITE, display))}
-          />
         </List.Section>
       )}
 
@@ -249,13 +253,7 @@ export default function Command() {
             title="Drive Alive"
             on={status.driveAliveEnabled}
             icon={Icon.HardDrive}
-            onToggle={() =>
-              perform(async () => {
-                await setDriveAliveEnabled(!status.driveAliveEnabled);
-                await refreshMenuBar();
-                return "Drive Alive updated";
-              }, false)
-            }
+            onToggle={() => perform(toggleDriveAlive, false)}
           />
           <List.Item
             icon={Icon.Gear}
@@ -263,8 +261,12 @@ export default function Command() {
             subtitle="Set up Triggers, schedules, and notifications"
             actions={
               <ActionPanel>
-                <Action.Open title="Open Amphetamine" target="/Applications/Amphetamine.app" />
-                <Action title="Open in Mac App Store" icon={Icon.Globe} onAction={() => open(AMPHETAMINE_STORE_URL)} />
+                <Action
+                  title="Open Amphetamine"
+                  icon={Icon.AppWindow}
+                  onAction={() => openAmphetamine().catch(showError)}
+                />
+                <Action.OpenInBrowser title="Open in Mac App Store" url={AMPHETAMINE_STORE_URL} />
               </ActionPanel>
             }
           />
@@ -272,6 +274,12 @@ export default function Command() {
       )}
     </List>
   );
+}
+
+function presetIcon(when: When): Icon {
+  if (when.kind === "until") return Icon.Calendar;
+  if (when.kind === "indefinite") return Icon.Repeat;
+  return Icon.Clock;
 }
 
 function StatusItem(props: { status: Status; watchName?: string; actions: ReactNode }) {
@@ -284,7 +292,7 @@ function StatusItem(props: { status: Status; watchName?: string; actions: ReactN
     });
     if (status.kind === "timed") {
       const ends = new Date(Date.now() + status.secondsRemaining * 1000);
-      accessories.push({ tag: { value: `ends ${formatClock(ends)}`, color: Color.Green } });
+      accessories.push({ tag: { value: `ends ${formatClockDay(ends)}`, color: Color.Green } });
     }
   }
   return (

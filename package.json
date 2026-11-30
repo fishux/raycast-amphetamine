@@ -13,14 +13,14 @@
   "commands": [
     {
       "name": "start-session",
-      "title": "Start Session",
+      "title": "Awake",
       "subtitle": "Amphetamine",
-      "description": "Keep your Mac awake for a duration like 45, 90m, 1h30m, or ∞.",
+      "description": "Keep your Mac awake for a while or until a time: 45, 2hrs, 1h30, 1159pm, 1159, tomorrow 9am, or ∞.",
       "mode": "no-view",
       "arguments": [
         {
           "name": "duration",
-          "placeholder": "Duration (45, 1h30m, ∞)",
+          "placeholder": "2hrs, 1159pm, 1159, ∞",
           "type": "text",
           "required": false
         },
@@ -31,12 +31,12 @@
           "required": false,
           "data": [
             {
-              "title": "Keep Display On",
-              "value": "on"
-            },
-            {
               "title": "Allow Display Sleep",
               "value": "sleep"
+            },
+            {
+              "title": "Keep Display On",
+              "value": "on"
             }
           ]
         }
@@ -67,14 +67,30 @@
       "name": "keep-awake-until",
       "title": "Keep Awake Until",
       "subtitle": "Amphetamine",
-      "description": "Keep your Mac awake until a clock time like 17:30, 5pm, or noon.",
+      "description": "Keep your Mac awake until a clock time like 5pm, 1159pm, 1159, 17:30, or noon.",
       "mode": "no-view",
       "arguments": [
         {
           "name": "time",
-          "placeholder": "Time (5pm, 17:30)",
+          "placeholder": "Time (5pm, 1159, noon)",
           "type": "text",
           "required": true
+        },
+        {
+          "name": "display",
+          "placeholder": "Display",
+          "type": "dropdown",
+          "required": false,
+          "data": [
+            {
+              "title": "Allow Display Sleep",
+              "value": "sleep"
+            },
+            {
+              "title": "Keep Display On",
+              "value": "on"
+            }
+          ]
         }
       ]
     },
@@ -188,7 +204,7 @@
     }
   ],
   "ai": {
-    "instructions": "Amphetamine keeps the Mac awake. Use start-session for requests like 'keep my Mac awake for 2 hours' or 'until 5pm'. Durations are in minutes; 0 means indefinitely. Only allow the display to sleep when the user asks for it.",
+    "instructions": "Amphetamine keeps the Mac awake. Use start-session for requests like 'keep my Mac awake for 2 hours' or 'until 5pm'. Pass clock times in `until` (for example 23:59 or 5pm), never as minutes. Durations are in minutes; 0 means indefinitely. The display may sleep by default (a user preference), so leave allowDisplaySleep out unless the user asks to keep the screen on (false) or to let it sleep (true).",
     "evals": [
       {
         "input": "@amphetamine-sessions keep my mac awake for 90 minutes",
@@ -233,31 +249,31 @@
     {
       "name": "defaultDisplay",
       "title": "Default Display Behavior",
-      "description": "Whether new sessions keep the display on or let it sleep while the Mac stays awake. By default this follows Amphetamine's own Allow Display Sleep setting.",
+      "description": "Whether new sessions let the display sleep or keep it on while the Mac stays awake. Used whenever you don't pick one while starting: hotkeys, presets, the menu bar, and Raycast AI.",
       "type": "dropdown",
-      "default": "amphetamine",
+      "default": "sleep",
       "required": false,
       "data": [
         {
-          "title": "Use Amphetamine's Setting",
-          "value": "amphetamine"
+          "title": "Allow Display Sleep",
+          "value": "sleep"
         },
         {
           "title": "Keep Display On",
           "value": "on"
         },
         {
-          "title": "Allow Display Sleep",
-          "value": "sleep"
+          "title": "Use Amphetamine's Setting",
+          "value": "amphetamine"
         }
       ]
     },
     {
       "name": "presets",
       "title": "Presets",
-      "description": "Comma-separated durations shown in Manage Sessions and the menu bar.",
+      "description": "Comma-separated durations or times shown in Manage Sessions and the menu bar, e.g. 1h, 3hrs, until 11:59pm, ∞. Write times with am/pm or until. Indefinitely is always included.",
       "type": "textfield",
-      "default": "15m, 30m, 1h, 2h, 4h, 8h",
+      "default": "1h, 3h, until 11:59pm, ∞",
       "required": false
     }
   ],

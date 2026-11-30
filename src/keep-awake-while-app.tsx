@@ -26,7 +26,7 @@ export default function Command() {
     }
   }
 
-  const { data: defaultDisplay = "on" } = usePromise(resolveDisplay);
+  const { data: defaultDisplay = "sleep" } = usePromise(resolveDisplay);
   const otherDisplay = defaultDisplay === "on" ? "sleep" : "on";
 
   function item(app: Application, running: boolean) {

@@ -101,22 +101,18 @@ export async function getStatus(): Promise<Status> {
 /**
  * Starts a new session, replacing any current one (Amphetamine's own behavior).
  * `minutes` undefined uses Amphetamine's default duration; INDEFINITE (0) means no time limit.
- * `displaySleepAllowed` undefined uses Amphetamine's default display setting.
  */
-export async function startSession(minutes?: number, displaySleepAllowed?: boolean): Promise<void> {
+export async function startSession(minutes: number | undefined, displaySleepAllowed: boolean): Promise<void> {
   if (minutes === undefined) {
-    const display =
-      displaySleepAllowed === undefined ? "" : displaySleepAllowed ? "allow display sleep" : "prevent display sleep";
     await run(`${TELL}
       start new session
-      ${display}
+      ${displaySleepAllowed ? "allow" : "prevent"} display sleep
     end tell`);
     return;
   }
-  const allow = displaySleepAllowed ?? (await run(`${TELL} to display sleep allowed`)).trim() === "true";
   const duration =
     minutes === INDEFINITE ? "duration:0, interval:0" : `duration:${Math.round(minutes)}, interval:minutes`;
-  await run(`${TELL} to start new session with options {${duration}, displaySleepAllowed:${allow}}`);
+  await run(`${TELL} to start new session with options {${duration}, displaySleepAllowed:${displaySleepAllowed}}`);
 }
 
 /**
@@ -156,6 +152,15 @@ export async function setTriggersEnabled(enabled: boolean): Promise<void> {
 
 export async function setDriveAliveEnabled(enabled: boolean): Promise<void> {
   await run(`${TELL} to ${enabled ? "enable" : "disable"} Drive Alive`);
+}
+
+/** Brings Amphetamine's window forward, wherever it's installed. */
+export async function openAmphetamine(): Promise<void> {
+  try {
+    await promisify(execFile)("/usr/bin/open", ["-b", AMPHETAMINE_BUNDLE_ID]);
+  } catch {
+    throw new AmphetamineNotInstalledError();
+  }
 }
 
 /** Launches Amphetamine without changing any session. */
