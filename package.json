@@ -31,12 +31,12 @@
           "required": false,
           "data": [
             {
-              "title": "Keep Display On",
-              "value": "on"
-            },
-            {
               "title": "Allow Display Sleep",
               "value": "sleep"
+            },
+            {
+              "title": "Keep Display On",
+              "value": "on"
             }
           ]
         }
@@ -75,6 +75,22 @@
           "placeholder": "Time (5pm, 1159, noon)",
           "type": "text",
           "required": true
+        },
+        {
+          "name": "display",
+          "placeholder": "Display",
+          "type": "dropdown",
+          "required": false,
+          "data": [
+            {
+              "title": "Allow Display Sleep",
+              "value": "sleep"
+            },
+            {
+              "title": "Keep Display On",
+              "value": "on"
+            }
+          ]
         }
       ]
     },
@@ -188,7 +204,7 @@
     }
   ],
   "ai": {
-    "instructions": "Amphetamine keeps the Mac awake. Use start-session for requests like 'keep my Mac awake for 2 hours' or 'until 5pm'. Pass clock times in `until` (for example 23:59 or 5pm), never as minutes. Durations are in minutes; 0 means indefinitely. Only allow the display to sleep when the user asks for it.",
+    "instructions": "Amphetamine keeps the Mac awake. Use start-session for requests like 'keep my Mac awake for 2 hours' or 'until 5pm'. Pass clock times in `until` (for example 23:59 or 5pm), never as minutes. Durations are in minutes; 0 means indefinitely. The display may sleep by default (a user preference), so leave allowDisplaySleep out unless the user asks to keep the screen on (false) or to let it sleep (true).",
     "evals": [
       {
         "input": "@amphetamine-sessions keep my mac awake for 90 minutes",
@@ -233,22 +249,22 @@
     {
       "name": "defaultDisplay",
       "title": "Default Display Behavior",
-      "description": "Whether new sessions keep the display on or let it sleep while the Mac stays awake. By default this follows Amphetamine's own Allow Display Sleep setting.",
+      "description": "Whether new sessions let the display sleep or keep it on while the Mac stays awake. Used whenever you don't pick one while starting: hotkeys, presets, the menu bar, and Raycast AI.",
       "type": "dropdown",
-      "default": "amphetamine",
+      "default": "sleep",
       "required": false,
       "data": [
         {
-          "title": "Use Amphetamine's Setting",
-          "value": "amphetamine"
+          "title": "Allow Display Sleep",
+          "value": "sleep"
         },
         {
           "title": "Keep Display On",
           "value": "on"
         },
         {
-          "title": "Allow Display Sleep",
-          "value": "sleep"
+          "title": "Use Amphetamine's Setting",
+          "value": "amphetamine"
         }
       ]
     },

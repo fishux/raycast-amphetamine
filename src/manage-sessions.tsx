@@ -44,7 +44,7 @@ export default function Command() {
   });
   const status = data?.status;
   const presets = parsePresets(preferences().presets);
-  const { data: defaultDisplay = "on" } = usePromise(resolveDisplay);
+  const { data: defaultDisplay = "sleep" } = usePromise(resolveDisplay);
   const otherDisplay = defaultDisplay === "on" ? "sleep" : "on";
 
   /** Runs a session change, then either closes Raycast with a HUD or refreshes the list. */

@@ -6,7 +6,7 @@ type Input = {
   minutes?: number;
   /** A clock time to stay awake until, such as "17:30" or "5pm". Takes precedence over `minutes`. */
   until?: string;
-  /** True only if the user asked to let the display sleep while the Mac stays awake. */
+  /** Omit to use the user's default (normally: display may sleep). False only if they ask to keep the screen on. */
   allowDisplaySleep?: boolean;
 };
 

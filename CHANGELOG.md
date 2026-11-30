@@ -5,6 +5,7 @@
 - Start Session is now called Awake and works out "for" or "until" from what you type: `2hrs`, `1h30`, `an hour`, `1159pm`, `1159`, `tomorrow 9am`
 - Three or four digits are now a clock time (`1159` means the next 11:59, `0930` means 9:30 AM), and so is `1:30`. Use `for 120` or `120m` for minutes
 - Start messages and end times say "tomorrow" when a session runs past midnight
+- New sessions let the display sleep by default. Awake and Keep Awake Until have a display field prefilled with Allow Display Sleep, so you can switch to Keep Display On while starting
 - Presets can be clock times as well as durations, and keep the order you write them. The new default is `1h, 3h, until 11:59pm, ∞`
 
 ## [Fixes] - {PR_MERGE_DATE}

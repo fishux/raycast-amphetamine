@@ -41,9 +41,9 @@ Type the alias, a space, then the time. The extension decides **for** or **until
 
 **"The next one"** means whichever of AM or PM comes first. At 3 PM `1159` is 11:59 tonight. At 9 AM it's 11:59 this morning. A time that's already passed rolls over to tomorrow.
 
-The HUD always says how it read your text, for example `☕ Awake until 11:59 PM (8h 59m) · display on` or `☕ Awake for 2h (until 5:00 PM) · display on`. If it guessed wrong, run it again with `for` or `until` in front.
+The HUD always says how it read your text, for example `☕ Awake until 11:59 PM (8h 59m) · display may sleep` or `☕ Awake for 2h (until 5:00 PM) · display may sleep`. If it guessed wrong, run it again with `for` or `until` in front.
 
-**Display:** press `Tab` after the time to reach the second field and pick **Keep Display On** or **Allow Display Sleep**. If you leave it, the **Default Display Behavior** preference applies, which by default follows Amphetamine's own setting.
+**Display:** sessions let the display sleep by default. To keep the screen on, press `Tab` after the time to reach the second field and pick **Keep Display On**. **Awake** and **Keep Awake Until** both have this field. Everything else (hotkeys, presets, the menu bar, Raycast AI) uses the **Default Display Behavior** preference, which is Allow Display Sleep unless you change it.
 
 ### Changes from earlier versions
 
