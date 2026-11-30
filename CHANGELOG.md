@@ -1,5 +1,11 @@
 # Amphetamine Sessions Changelog
 
+## [Natural Awake Times] - {PR_MERGE_DATE}
+
+- Start Session is now called Awake and works out "for" or "until" from what you type: `2hrs`, `1h30`, `an hour`, `1159pm`, `1159`, `tomorrow 9am`
+- Three or four digits are now a clock time (`1159` means the next 11:59, `0930` means 9:30 AM), and so is `1:30`. Use `for 120` or `120m` for minutes
+- Start messages and end times say "tomorrow" when a session runs past midnight
+
 ## [Fixes] - {PR_MERGE_DATE}
 
 - Manage Sessions only offers Add 15 Minutes and Add 1 Hour for timed sessions, and shows a toast for actions that keep the list open

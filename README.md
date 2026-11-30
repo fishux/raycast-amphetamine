@@ -1,25 +1,25 @@
 # Amphetamine Sessions for Raycast
 
-Control [Amphetamine](https://apps.apple.com/app/amphetamine/id937984704) from Raycast. Type `awake 45`, `awake 1h30m`, or `until 5pm` and your Mac stays awake. Add a menu bar countdown, extend a session with a keystroke, keep the Mac awake while an app runs, or just ask Raycast AI.
+Control [Amphetamine](https://apps.apple.com/app/amphetamine/id937984704) from Raycast. Type `awake 2hrs`, `awake 1159pm`, or just `awake 1159` and your Mac stays awake. It works out on its own whether you mean "for" or "until". See the [cheat sheet](CHEATSHEET.md) for every trigger. Add a menu bar countdown, extend a session with a keystroke, keep the Mac awake while an app runs, or just ask Raycast AI.
 
 It uses Amphetamine's AppleScript interface, so it needs nothing beyond Amphetamine itself (free on the Mac App Store).
 
 ## Commands
 
-| Command                          | What it does                                                                                                                                                                          | Try                                      |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| **Start Session**                | Starts a session for a duration or until a time. A display argument picks "Keep Display On" or "Allow Display Sleep".                                                                 | `45`, `90m`, `1h30m`, `1.5h`, `∞`, `5pm` |
-| **End Session**                  | Ends the current session.                                                                                                                                                             |                                          |
-| **Toggle Session**               | Ends a running session, or starts one with your default duration. Good for a hotkey.                                                                                                  |                                          |
-| **Manage Sessions**              | A list showing the current session, your presets, and a live "Keep Awake for…" row for whatever you type. Also has switches for display sleep, lid-closed, Triggers, and Drive Alive. | type `2h20m` or `6:30pm`                 |
-| **Keep Awake Until**             | Stays awake until a clock time. Without am/pm, `5:30` means the next 5:30.                                                                                                            | `5pm`, `17:30`, `noon`                   |
-| **Keep Awake While App Runs**    | Pick an app (running apps first). The session ends on its own when that app quits.                                                                                                    | Xcode, Final Cut, a game                 |
-| **Extend Session**               | Adds time to the current session and keeps its display and lid-closed settings. With no session running, it starts one.                                                               | blank = 30m, `15`, `1h`                  |
-| **Session Status**               | Shows a HUD such as "Awake · 42m left · display on".                                                                                                                                  |                                          |
-| **Toggle Display Sleep**         | Lets the display sleep while the Mac stays awake, or not.                                                                                                                             |                                          |
-| **Toggle Awake with Lid Closed** | Turns Amphetamine's closed-display mode on or off.                                                                                                                                    |                                          |
-| **Toggle Triggers**              | Pauses or resumes Amphetamine's automatic Triggers.                                                                                                                                   |                                          |
-| **Session Menu Bar**             | A menu bar icon with a live countdown, presets, +15m / +1h, option switches, and a low-battery auto-stop.                                                                             |                                          |
+| Command                          | What it does                                                                                                                                                                                                                   | Try                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| **Awake**                        | Starts a session for a duration or until a time, deciding which from what you type. One or two digits are minutes, three or four digits are a clock time. A display argument picks "Keep Display On" or "Allow Display Sleep". | `45`, `2hrs`, `1h30`, `1159pm`, `1159`, `tomorrow 9am`, `∞` |
+| **End Session**                  | Ends the current session.                                                                                                                                                                                                      |                                                             |
+| **Toggle Session**               | Ends a running session, or starts one with your default duration. Good for a hotkey.                                                                                                                                           |                                                             |
+| **Manage Sessions**              | A list showing the current session, your presets, and a live "Keep Awake for…" row for whatever you type. Also has switches for display sleep, lid-closed, Triggers, and Drive Alive.                                          | type `2h20m` or `6:30pm`                                    |
+| **Keep Awake Until**             | Stays awake until a clock time. Without am/pm, `1159` or `5:30` means the next one. Here a bare hour like `5` is a time too.                                                                                                   | `5pm`, `1159`, `5`, `noon`                                  |
+| **Keep Awake While App Runs**    | Pick an app (running apps first). The session ends on its own when that app quits.                                                                                                                                             | Xcode, Final Cut, a game                                    |
+| **Extend Session**               | Adds time to the current session and keeps its display and lid-closed settings. With no session running, it starts one.                                                                                                        | blank = 30m, `15`, `1h`                                     |
+| **Session Status**               | Shows a HUD such as "Awake · 42m left · display on".                                                                                                                                                                           |                                                             |
+| **Toggle Display Sleep**         | Lets the display sleep while the Mac stays awake, or not.                                                                                                                                                                      |                                                             |
+| **Toggle Awake with Lid Closed** | Turns Amphetamine's closed-display mode on or off.                                                                                                                                                                             |                                                             |
+| **Toggle Triggers**              | Pauses or resumes Amphetamine's automatic Triggers.                                                                                                                                                                            |                                                             |
+| **Session Menu Bar**             | A menu bar icon with a live countdown, presets, +15m / +1h, option switches, and a low-battery auto-stop.                                                                                                                      |                                                             |
 
 ### Raycast AI
 
@@ -62,7 +62,7 @@ The first time a command talks to Amphetamine, macOS asks: _"Raycast" wants acce
 ### 5. Set it up (recommended)
 
 1. **Aliases and hotkeys.** Open Raycast Settings (`⌘,`) → Extensions → Amphetamine Sessions.
-   - Give **Start Session** the alias `awake`, so `awake 45` works.
+   - Give **Awake** (formerly Start Session) the alias `awake`, so `awake 2hrs` and `awake 1159pm` work.
    - Give **Toggle Session** a hotkey such as `⌥⌘A`.
    - Give **Keep Awake Until** the alias `until`.
 2. **Menu bar.** Run **Session Menu Bar** once, or enable it in the extension's settings. The countdown appears next to a pill icon.
@@ -100,7 +100,7 @@ In Raycast Settings → Extensions, right-click **Amphetamine Sessions** and cho
 
 ```bash
 npm run dev     # build, import into Raycast, rebuild on save
-npm test        # parser unit tests (durations and clock times)
+npm test        # unit tests (parser, display, extend, and battery rules)
 npm run build   # production build and type check
 npm run lint    # Raycast lint and Prettier
 ```

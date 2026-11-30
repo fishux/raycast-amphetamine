@@ -13,14 +13,14 @@
   "commands": [
     {
       "name": "start-session",
-      "title": "Start Session",
+      "title": "Awake",
       "subtitle": "Amphetamine",
-      "description": "Keep your Mac awake for a duration like 45, 90m, 1h30m, or ∞.",
+      "description": "Keep your Mac awake for a while or until a time: 45, 2hrs, 1h30, 1159pm, 1159, tomorrow 9am, or ∞.",
       "mode": "no-view",
       "arguments": [
         {
           "name": "duration",
-          "placeholder": "Duration (45, 1h30m, ∞)",
+          "placeholder": "2hrs, 1159pm, 1159, ∞",
           "type": "text",
           "required": false
         },
@@ -67,12 +67,12 @@
       "name": "keep-awake-until",
       "title": "Keep Awake Until",
       "subtitle": "Amphetamine",
-      "description": "Keep your Mac awake until a clock time like 17:30, 5pm, or noon.",
+      "description": "Keep your Mac awake until a clock time like 5pm, 1159pm, 1159, 17:30, or noon.",
       "mode": "no-view",
       "arguments": [
         {
           "name": "time",
-          "placeholder": "Time (5pm, 17:30)",
+          "placeholder": "Time (5pm, 1159, noon)",
           "type": "text",
           "required": true
         }
@@ -188,7 +188,7 @@
     }
   ],
   "ai": {
-    "instructions": "Amphetamine keeps the Mac awake. Use start-session for requests like 'keep my Mac awake for 2 hours' or 'until 5pm'. Durations are in minutes; 0 means indefinitely. Only allow the display to sleep when the user asks for it.",
+    "instructions": "Amphetamine keeps the Mac awake. Use start-session for requests like 'keep my Mac awake for 2 hours' or 'until 5pm'. Pass clock times in `until` (for example 23:59 or 5pm), never as minutes. Durations are in minutes; 0 means indefinitely. Only allow the display to sleep when the user asks for it.",
     "evals": [
       {
         "input": "@amphetamine-sessions keep my mac awake for 90 minutes",

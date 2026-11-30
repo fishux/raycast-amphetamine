@@ -24,7 +24,7 @@ import {
   startSession,
   Status,
 } from "./amphetamine";
-import { formatClock, formatMinutes, formatSeconds, INDEFINITE, minutesUntil, parseDuration } from "./duration";
+import { formatClockDay, formatMinutes, formatSeconds, INDEFINITE, minutesUntil, parseDuration } from "./duration";
 import { type DisplayChoice, extendedMinutes, pickDisplay } from "./rules";
 import { clearAppWatch } from "./watcher";
 
@@ -76,15 +76,16 @@ export async function startFor(minutes: number | undefined, display?: string): P
   if (minutes === undefined) return `☕ Session started · ${displayLabel(choice)}`;
   if (minutes === INDEFINITE) return `☕ Awake indefinitely · ${displayLabel(choice)}`;
   const ends = new Date(Date.now() + minutes * 60000);
-  return `☕ Awake for ${formatMinutes(minutes)} (until ${formatClock(ends)}) · ${displayLabel(choice)}`;
+  return `☕ Awake for ${formatMinutes(minutes)} (until ${formatClockDay(ends)}) · ${displayLabel(choice)}`;
 }
 
 export async function startUntil(target: Date, display?: string): Promise<string> {
   const choice = await resolveDisplay(display);
   await clearAppWatch();
-  await startSession(minutesUntil(target), choice === "sleep");
+  const minutes = minutesUntil(target);
+  await startSession(minutes, choice === "sleep");
   await refreshMenuBar();
-  return `☕ Awake until ${formatClock(target)} · ${displayLabel(choice)}`;
+  return `☕ Awake until ${formatClockDay(target)} (${formatMinutes(minutes)}) · ${displayLabel(choice)}`;
 }
 
 export async function stop(): Promise<string> {

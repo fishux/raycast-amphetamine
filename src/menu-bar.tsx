@@ -15,7 +15,7 @@ import { useCachedPromise } from "@raycast/utils";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { endSession, getStatus, launchAmphetamine, openAmphetamine, Status } from "./amphetamine";
-import { formatClock, formatMinutes, formatSeconds, INDEFINITE, parsePresets } from "./duration";
+import { formatClockDay, formatMinutes, formatSeconds, INDEFINITE, parsePresets } from "./duration";
 import {
   describe,
   extend,
@@ -94,7 +94,7 @@ export default function Command() {
             <MenuBarExtra.Item
               key={minutes}
               title={formatMinutes(minutes)}
-              subtitle={`until ${formatClock(new Date(Date.now() + minutes * 60000))}`}
+              subtitle={`until ${formatClockDay(new Date(Date.now() + minutes * 60000))}`}
               onAction={() => perform(() => startFor(minutes))}
             />
           ))}
@@ -144,7 +144,7 @@ export default function Command() {
 function StatusSection(props: { status: Status; watch?: AppWatch; onStopWatching: () => void }) {
   const { status, watch } = props;
   const ends =
-    status.kind === "timed" ? ` · ends ${formatClock(new Date(Date.now() + status.secondsRemaining * 1000))}` : "";
+    status.kind === "timed" ? ` · ends ${formatClockDay(new Date(Date.now() + status.secondsRemaining * 1000))}` : "";
   return (
     <MenuBarExtra.Section>
       <MenuBarExtra.Item

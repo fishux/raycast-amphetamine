@@ -9,15 +9,7 @@ import {
   openAmphetamine,
   Status,
 } from "./amphetamine";
-import {
-  formatClock,
-  formatMinutes,
-  INDEFINITE,
-  minutesUntil,
-  parseClockTime,
-  parseDuration,
-  parsePresets,
-} from "./duration";
+import { formatClockDay, formatMinutes, INDEFINITE, minutesUntil, parsePresets, parseWhen } from "./duration";
 import {
   describe,
   extend,
@@ -134,8 +126,9 @@ export default function Command() {
     );
   }
 
-  const typedMinutes = parseDuration(searchText);
-  const typedTime = typedMinutes === null ? parseClockTime(searchText) : null;
+  const typed = parseWhen(searchText);
+  const typedMinutes = typed?.kind === "for" ? typed.minutes : typed?.kind === "indefinite" ? INDEFINITE : null;
+  const typedTime = typed?.kind === "until" ? typed.at : null;
   const hasQuery = searchText.trim().length > 0;
 
   return (
@@ -144,7 +137,7 @@ export default function Command() {
       searchText={searchText}
       onSearchTextChange={setSearchText}
       filtering={!(typedMinutes !== null || typedTime)}
-      searchBarPlaceholder="Pick a preset, or type a duration (1h30m) or time (5pm)"
+      searchBarPlaceholder="Pick a preset, or type 2hrs, 1h30, 1159pm, or 1159"
     >
       {typedMinutes !== null && (
         <List.Section title="Start">
@@ -156,7 +149,7 @@ export default function Command() {
             subtitle={
               typedMinutes === INDEFINITE
                 ? undefined
-                : `until ${formatClock(new Date(Date.now() + typedMinutes * 60000))}`
+                : `until ${formatClockDay(new Date(Date.now() + typedMinutes * 60000))}`
             }
             actions={startActions((display) => startFor(typedMinutes, display))}
           />
@@ -166,7 +159,7 @@ export default function Command() {
         <List.Section title="Start">
           <List.Item
             icon={{ source: Icon.Clock, tintColor: Color.Green }}
-            title={`Keep Awake Until ${formatClock(typedTime)}`}
+            title={`Keep Awake Until ${formatClockDay(typedTime)}`}
             subtitle={formatMinutes(minutesUntil(typedTime))}
             actions={startActions((display) => startUntil(typedTime, display))}
           />
@@ -217,7 +210,7 @@ export default function Command() {
               key={minutes}
               icon={Icon.Clock}
               title={formatMinutes(minutes)}
-              subtitle={`until ${formatClock(new Date(Date.now() + minutes * 60000))}`}
+              subtitle={`until ${formatClockDay(new Date(Date.now() + minutes * 60000))}`}
               keywords={[String(minutes), `${minutes}m`]}
               actions={startActions((display) => startFor(minutes, display))}
             />
@@ -291,7 +284,7 @@ function StatusItem(props: { status: Status; watchName?: string; actions: ReactN
     });
     if (status.kind === "timed") {
       const ends = new Date(Date.now() + status.secondsRemaining * 1000);
-      accessories.push({ tag: { value: `ends ${formatClock(ends)}`, color: Color.Green } });
+      accessories.push({ tag: { value: `ends ${formatClockDay(ends)}`, color: Color.Green } });
     }
   }
   return (
