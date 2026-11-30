@@ -1,38 +1,27 @@
-import { Action, ActionPanel, Color, Icon, Keyboard, List, showHUD, showToast, Toast } from "@raycast/api";
+import { Action, ActionPanel, Color, Icon, Keyboard, List, showHUD, showToast } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
-import { ReactNode, useState } from "react";
+import { useState } from "react";
 import {
   AMPHETAMINE_STORE_URL,
   AmphetamineNotInstalledError,
   getStatus,
-  launchAmphetamine,
   openAmphetamine,
+  OPTIONS,
   Status,
 } from "./amphetamine";
-import {
-  formatClockDay,
-  formatMinutes,
-  INDEFINITE,
-  minutesUntil,
-  parsePresets,
-  parseWhen,
-  type When,
-} from "./duration";
+import { describeWhen, formatClockDay, parsePresets, parseWhen, When } from "./duration";
 import {
   describe,
   extend,
+  OPTION_TEXT,
   preferences,
   remainingLabel,
   resolveDisplay,
   showError,
   startFor,
-  startUntil,
   startWhen,
   stop,
-  toggleClosedDisplay,
-  toggleDisplaySleep,
-  toggleDriveAlive,
-  toggleTriggers,
+  toggleOption,
 } from "./session";
 import { clearAppWatch, getAppWatch, watchFor } from "./watcher";
 
@@ -42,47 +31,51 @@ export default function Command() {
     const [status, watch] = await Promise.all([getStatus(), getAppWatch()]);
     return { status, watch: watchFor(status, watch) };
   });
-  const status = data?.status;
-  const presets = parsePresets(preferences().presets);
   const { data: defaultDisplay = "sleep" } = usePromise(resolveDisplay);
   const otherDisplay = defaultDisplay === "on" ? "sleep" : "on";
+  const status = data?.status;
+  const typed = parseWhen(searchText);
 
-  /** Runs a session change, then either closes Raycast with a HUD or refreshes the list. */
+  /** Runs a change, then closes Raycast with a HUD, or stays open with a toast. */
   async function perform(action: () => Promise<string>, close = true) {
     try {
       const message = await action();
-      if (close) {
-        await showHUD(message);
-      } else {
-        // Stay open, but still say what happened (extend can refuse, toggles change scope).
-        revalidate();
-        await showToast({ style: Toast.Style.Success, title: message });
-      }
+      if (close) return await showHUD(message);
+      revalidate();
+      await showToast({ title: message });
     } catch (err) {
       await showError(err);
     }
   }
 
-  function startActions(start: (display: string) => Promise<string>) {
+  function startItem(when: When, key: string) {
+    const label = (display: string) => (display === "on" ? "Start, Keep Display Awake" : "Start, Allow Display Sleep");
     return (
-      <ActionPanel>
-        <Action
-          title={defaultDisplay === "on" ? "Start, Keep Display Awake" : "Start, Allow Display Sleep"}
-          icon={Icon.Play}
-          onAction={() => perform(() => start(defaultDisplay))}
-        />
-        <Action
-          title={otherDisplay === "on" ? "Start, Keep Display Awake" : "Start, Allow Display Sleep"}
-          icon={otherDisplay === "on" ? Icon.Desktop : Icon.Moon}
-          shortcut={{ modifiers: ["cmd"], key: "return" }}
-          onAction={() => perform(() => start(otherDisplay))}
-        />
-        {status?.active && sessionActions()}
-      </ActionPanel>
+      <List.Item
+        key={key}
+        icon={when.kind === "until" ? Icon.Calendar : when.kind === "indefinite" ? Icon.Repeat : Icon.Clock}
+        {...describeWhen(when)}
+        actions={
+          <ActionPanel>
+            <Action
+              title={label(defaultDisplay)}
+              icon={Icon.Play}
+              onAction={() => perform(() => startWhen(when, defaultDisplay))}
+            />
+            <Action
+              title={label(otherDisplay)}
+              icon={otherDisplay === "on" ? Icon.Desktop : Icon.Moon}
+              shortcut={{ modifiers: ["cmd"], key: "return" }}
+              onAction={() => perform(() => startWhen(when, otherDisplay))}
+            />
+            {status?.active && sessionActions(status)}
+          </ActionPanel>
+        }
+      />
     );
   }
 
-  function sessionActions() {
+  function sessionActions(status: Status) {
     return (
       <ActionPanel.Section title="Current Session">
         <Action
@@ -92,7 +85,7 @@ export default function Command() {
           shortcut={Keyboard.Shortcut.Common.Remove}
           onAction={() => perform(stop)}
         />
-        {status?.kind === "timed" && (
+        {status.kind === "timed" && (
           <>
             <Action
               title="Add 15 Minutes"
@@ -108,12 +101,6 @@ export default function Command() {
             />
           </>
         )}
-        <Action
-          title={status?.displaySleepAllowed ? "Keep Display Awake" : "Allow Display Sleep"}
-          icon={status?.displaySleepAllowed ? Icon.Desktop : Icon.Moon}
-          shortcut={{ modifiers: ["cmd"], key: "d" }}
-          onAction={() => perform(toggleDisplaySleep, false)}
-        />
       </ActionPanel.Section>
     );
   }
@@ -124,7 +111,7 @@ export default function Command() {
         <List.EmptyView
           icon={Icon.Pill}
           title="Amphetamine isn't installed"
-          description="It's free on the Mac App Store. Press ↵ to open it."
+          description="It's free on the Mac App Store."
           actions={
             <ActionPanel>
               <Action.OpenInBrowser title="Open Mac App Store" url={AMPHETAMINE_STORE_URL} />
@@ -135,209 +122,104 @@ export default function Command() {
     );
   }
 
-  const typed = parseWhen(searchText);
-  const typedMinutes = typed?.kind === "for" ? typed.minutes : typed?.kind === "indefinite" ? INDEFINITE : null;
-  const typedTime = typed?.kind === "until" ? typed.at : null;
-  const hasQuery = searchText.trim().length > 0;
-
   return (
     <List
       isLoading={isLoading}
       searchText={searchText}
       onSearchTextChange={setSearchText}
-      filtering={!(typedMinutes !== null || typedTime)}
+      filtering={!typed}
       searchBarPlaceholder="Pick a preset, or type 2hrs, 1h30, 1159pm, or 1159"
     >
-      {typedMinutes !== null && (
-        <List.Section title="Start">
-          <List.Item
-            icon={{ source: Icon.Play, tintColor: Color.Green }}
-            title={
-              typedMinutes === INDEFINITE ? "Keep Awake Indefinitely" : `Keep Awake for ${formatMinutes(typedMinutes)}`
-            }
-            subtitle={
-              typedMinutes === INDEFINITE
-                ? undefined
-                : `until ${formatClockDay(new Date(Date.now() + typedMinutes * 60000))}`
-            }
-            actions={startActions((display) => startFor(typedMinutes, display))}
-          />
-        </List.Section>
-      )}
-      {typedTime && (
-        <List.Section title="Start">
-          <List.Item
-            icon={{ source: Icon.Clock, tintColor: Color.Green }}
-            title={`Keep Awake Until ${formatClockDay(typedTime)}`}
-            subtitle={formatMinutes(minutesUntil(typedTime))}
-            actions={startActions((display) => startUntil(typedTime, display))}
-          />
-        </List.Section>
-      )}
+      {typed ? (
+        <List.Section title="Start">{startItem(typed, "typed")}</List.Section>
+      ) : (
+        <>
+          {status && !searchText && (
+            <List.Section title="Now">
+              <List.Item
+                icon={{
+                  source: status.active ? Icon.Pill : Icon.Moon,
+                  tintColor: status.active ? Color.Green : undefined,
+                }}
+                title={status.active ? "Awake" : describe(status)}
+                subtitle={
+                  data?.watch ? `while ${data.watch.name} runs` : status.active ? remainingLabel(status) : undefined
+                }
+                accessories={
+                  status.kind === "timed"
+                    ? [{ tag: `ends ${formatClockDay(new Date(Date.now() + status.secondsRemaining * 1000))}` }]
+                    : []
+                }
+                actions={
+                  <ActionPanel>
+                    {status.active && sessionActions(status)}
+                    {status.running && !status.active && (
+                      <Action
+                        title="Start Session"
+                        icon={Icon.Play}
+                        onAction={() => perform(() => startFor(undefined))}
+                      />
+                    )}
+                    {!status.running && (
+                      <Action
+                        title="Launch Amphetamine"
+                        icon={Icon.Power}
+                        onAction={() => openAmphetamine().catch(showError)}
+                      />
+                    )}
+                    {data?.watch && (
+                      <Action
+                        title={`Stop Watching ${data.watch.name}`}
+                        icon={Icon.EyeDisabled}
+                        onAction={() => perform(async () => (await clearAppWatch(), "Stopped watching"), false)}
+                      />
+                    )}
+                  </ActionPanel>
+                }
+              />
+            </List.Section>
+          )}
 
-      {status && !hasQuery && (
-        <List.Section title="Now">
-          <StatusItem
-            status={status}
-            watchName={data?.watch?.name}
-            actions={
-              <ActionPanel>
-                {status.running ? (
-                  status.active ? (
-                    sessionActions()
-                  ) : (
-                    <Action
-                      title="Start Session"
-                      icon={Icon.Play}
-                      onAction={() => perform(() => startFor(undefined))}
-                    />
-                  )
-                ) : (
-                  <Action
-                    title="Launch Amphetamine"
-                    icon={Icon.Power}
-                    onAction={() => perform(async () => (await launchAmphetamine(), "Amphetamine launched"), false)}
-                  />
-                )}
-                {data?.watch && (
-                  <Action
-                    title={`Stop Watching ${data.watch.name}`}
-                    icon={Icon.EyeDisabled}
-                    onAction={() => perform(async () => (await clearAppWatch(), "Stopped watching"), false)}
-                  />
-                )}
-              </ActionPanel>
-            }
-          />
-        </List.Section>
-      )}
+          <List.Section title="Presets">
+            {parsePresets(preferences().presets).map((when, i) => startItem(when, String(i)))}
+          </List.Section>
 
-      {!(typedMinutes !== null || typedTime) && (
-        <List.Section title="Presets">
-          {presets.map((preset) => (
-            <List.Item
-              key={preset.key}
-              icon={presetIcon(preset.when)}
-              title={preset.title}
-              subtitle={preset.subtitle}
-              keywords={preset.keywords}
-              actions={startActions((display) => startWhen(preset.when, display))}
-            />
-          ))}
-        </List.Section>
-      )}
-
-      {status?.running && !(typedMinutes !== null || typedTime) && (
-        <List.Section title="Options">
-          <ToggleItem
-            title="Display Sleep"
-            on={status.displaySleepAllowed}
-            onLabel="Allowed"
-            offLabel="Display stays on"
-            icon={Icon.Moon}
-            onToggle={() => perform(toggleDisplaySleep, false)}
-          />
-          <ToggleItem
-            title="Awake with Lid Closed"
-            on={status.closedDisplayEnabled}
-            icon={Icon.Monitor}
-            onToggle={() => perform(toggleClosedDisplay, false)}
-          />
-          <ToggleItem
-            title="Triggers"
-            on={status.triggersEnabled}
-            icon={Icon.Bolt}
-            onToggle={() => perform(toggleTriggers, false)}
-          />
-          <ToggleItem
-            title="Drive Alive"
-            on={status.driveAliveEnabled}
-            icon={Icon.HardDrive}
-            onToggle={() => perform(toggleDriveAlive, false)}
-          />
-          <List.Item
-            icon={Icon.Gear}
-            title="Open Amphetamine"
-            subtitle="Set up Triggers, schedules, and notifications"
-            actions={
-              <ActionPanel>
-                <Action
-                  title="Open Amphetamine"
-                  icon={Icon.AppWindow}
-                  onAction={() => openAmphetamine().catch(showError)}
+          {status?.running && (
+            <List.Section title="Options">
+              {OPTIONS.map((option) => (
+                <List.Item
+                  key={option}
+                  icon={status[option] ? { source: Icon.CheckCircle, tintColor: Color.Green } : Icon.Circle}
+                  title={OPTION_TEXT[option].title}
+                  actions={
+                    <ActionPanel>
+                      <Action
+                        title="Toggle"
+                        icon={Icon.Switch}
+                        onAction={() => perform(() => toggleOption(option), false)}
+                      />
+                    </ActionPanel>
+                  }
                 />
-                <Action.OpenInBrowser title="Open in Mac App Store" url={AMPHETAMINE_STORE_URL} />
-              </ActionPanel>
-            }
-          />
-        </List.Section>
+              ))}
+              <List.Item
+                icon={Icon.Gear}
+                title="Open Amphetamine"
+                subtitle="Triggers, schedules, and notifications"
+                actions={
+                  <ActionPanel>
+                    <Action
+                      title="Open Amphetamine"
+                      icon={Icon.AppWindow}
+                      onAction={() => openAmphetamine().catch(showError)}
+                    />
+                  </ActionPanel>
+                }
+              />
+            </List.Section>
+          )}
+        </>
       )}
     </List>
-  );
-}
-
-function presetIcon(when: When): Icon {
-  if (when.kind === "until") return Icon.Calendar;
-  if (when.kind === "indefinite") return Icon.Repeat;
-  return Icon.Clock;
-}
-
-function StatusItem(props: { status: Status; watchName?: string; actions: ReactNode }) {
-  const { status, watchName } = props;
-  const accessories: List.Item.Accessory[] = [];
-  if (status.active) {
-    accessories.push({
-      icon: status.displaySleepAllowed ? Icon.Moon : Icon.Desktop,
-      tooltip: status.displaySleepAllowed ? "Display may sleep" : "Display stays on",
-    });
-    if (status.kind === "timed") {
-      const ends = new Date(Date.now() + status.secondsRemaining * 1000);
-      accessories.push({ tag: { value: `ends ${formatClockDay(ends)}`, color: Color.Green } });
-    }
-  }
-  return (
-    <List.Item
-      icon={{
-        source: status.active ? Icon.Pill : Icon.Moon,
-        tintColor: status.active ? Color.Green : Color.SecondaryText,
-      }}
-      title={status.active ? "Awake" : status.running ? "Not Active" : "Amphetamine Not Running"}
-      subtitle={watchName ? `while ${watchName} runs` : status.active ? remainingLabel(status) : describe(status)}
-      accessories={accessories}
-      actions={props.actions}
-    />
-  );
-}
-
-function ToggleItem(props: {
-  title: string;
-  on: boolean;
-  icon: Icon;
-  onLabel?: string;
-  offLabel?: string;
-  onToggle: () => void;
-}) {
-  return (
-    <List.Item
-      icon={props.icon}
-      title={props.title}
-      accessories={[
-        {
-          tag: {
-            value: props.on ? (props.onLabel ?? "On") : (props.offLabel ?? "Off"),
-            color: props.on ? Color.Green : Color.SecondaryText,
-          },
-        },
-      ]}
-      actions={
-        <ActionPanel>
-          <Action
-            title={props.on ? `Turn Off ${props.title}` : `Turn On ${props.title}`}
-            icon={Icon.Switch}
-            onAction={props.onToggle}
-          />
-        </ActionPanel>
-      }
-    />
   );
 }

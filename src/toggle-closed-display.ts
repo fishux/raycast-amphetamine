@@ -1,5 +1,5 @@
-import { runWithHUD, toggleClosedDisplay } from "./session";
+import { runWithHUD, toggleOption } from "./session";
 
 export default async function Command() {
-  await runWithHUD(toggleClosedDisplay);
+  await runWithHUD(() => toggleOption("closedDisplay"));
 }

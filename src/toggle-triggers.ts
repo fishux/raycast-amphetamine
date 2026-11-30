@@ -1,5 +1,5 @@
-import { runWithHUD, toggleTriggers } from "./session";
+import { runWithHUD, toggleOption } from "./session";
 
 export default async function Command() {
-  await runWithHUD(toggleTriggers);
+  await runWithHUD(() => toggleOption("triggers"));
 }
