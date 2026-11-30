@@ -1,5 +1,5 @@
-import { runWithHUD, toggleDisplaySleep } from "./session";
+import { runWithHUD, toggleOption } from "./session";
 
 export default async function Command() {
-  await runWithHUD(toggleDisplaySleep);
+  await runWithHUD(() => toggleOption("displaySleep"));
 }

@@ -21,30 +21,22 @@ const UNIT_MINUTES: Record<string, number> = {
   days: 1440,
 };
 
-/** Lowercases, trims, and collapses whitespace. */
+const UNTIL = /^(?:until|till|til|by|at) /;
+
 function normalize(input: string): string {
   return input.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 /**
- * Parses a human duration into whole minutes, for places where only a duration makes sense
- * (Extend Session, presets, the Default Duration preference).
- * Accepts "45", "90m", "1h30m", "1h30", "1 hr 30", "1.5h", "2 hours", "an hour", "half an hour", "1:30"
- * and indefinite words ("∞", "forever"). Returns INDEFINITE (0) for no time limit, or null when the
- * text isn't a duration. To read text that may be a duration or a clock time, use parseWhen.
+ * Parses text that can only be a duration (Extend Session, Default Duration) into whole minutes:
+ * "45", "1:30", "90m", "1h30", "2 hours", "an hour", or INDEFINITE (0) for "∞". Null if it isn't one.
  */
 export function parseDuration(input: string): number | null {
-  const text = normalize(input).replace(/^for /, "");
-  if (!text) return null;
+  const text = normalize(input);
   if (INDEFINITE_WORDS.has(text)) return INDEFINITE;
-
-  // "1:30" means hours:minutes.
   const clock = /^(\d+):([0-5]\d)$/.exec(text);
   if (clock) return positive(Number(clock[1]) * 60 + Number(clock[2]));
-
-  // A bare number is minutes, matching the original Amphetamine script command.
   if (/^\d+(\.\d+)?$/.test(text)) return positive(Math.round(Number(text)));
-
   return parseUnits(text);
 }
 
@@ -83,27 +75,20 @@ function positive(minutes: number): number | null {
 }
 
 /**
- * Parses a clock time into the next Date at that time. Accepts "17:30", "5pm", "5:30 pm", "1159pm",
- * "1159", "0930", "11.59", "noon", "midnight", and a "tomorrow" or "today" before or after it.
- * Without am/pm, "5:30" or "1159" means whichever of AM or PM comes next, while a leading zero
- * ("09:30", "0930") is 24-hour time. A bare hour like "5" is only
- * accepted with `allowBareHour`, since elsewhere it reads as a duration in minutes.
- * Returns null when the text isn't a time.
+ * Parses a clock time into the next Date at that time: "5pm", "1159pm", "11:59", "1159", "noon", with an
+ * optional "tomorrow". Without am/pm it picks whichever of AM or PM comes next; a leading zero ("0930")
+ * is 24-hour. A bare hour ("5") only counts with `allowBareHour`, since elsewhere it means minutes.
  */
 export function parseClockTime(input: string, now: Date = new Date(), allowBareHour = false): Date | null {
-  let text = normalize(input).replace(/^(?:until|till|til|by|at) /, "");
-  let tomorrow = false;
-  const day = /^(today|tomorrow|tmrw|tmr) (?:at )?(.+)$/.exec(text) ?? /^(.+?) (today|tomorrow|tmrw|tmr)$/.exec(text);
-  if (day) {
-    const [word, rest] = day[1].match(/^(today|tomorrow|tmrw|tmr)$/) ? [day[1], day[2]] : [day[2], day[1]];
-    tomorrow = word !== "today";
-    text = rest;
-  }
+  const day = /^(tomorrow (?:at )?)?(.+?)( tomorrow)?$/.exec(normalize(input).replace(UNTIL, ""));
+  if (!day) return null;
+  const tomorrow = Boolean(day[1] || day[3]);
+  let text = day[2];
   text = text.replace(/([ap])\.m\.?$/, "$1m");
 
   let candidates: number[];
   let minutes = 0;
-  if (text === "noon" || text === "midday") {
+  if (text === "noon") {
     candidates = [12];
   } else if (text === "midnight") {
     candidates = [0];
@@ -139,35 +124,22 @@ export function parseClockTime(input: string, now: Date = new Date(), allowBareH
   return next.reduce((a, b) => (a.getTime() <= b.getTime() ? a : b));
 }
 
-/** What a start command should do: stay awake for some minutes, until a time, or with no time limit. */
 export type When = { kind: "for"; minutes: number } | { kind: "until"; at: Date } | { kind: "indefinite" };
 
 /**
- * Reads what someone typed after "awake" and decides between "for" and "until":
- * 1. "for …" forces a duration and "until/till/by/at …" forces a clock time.
- * 2. Indefinite words ("∞", "forever", "0") mean no time limit.
- * 3. A unit means a duration: "10 mins", "2hrs", "1h30", "an hour".
- * 4. A time marker means a clock time: am/pm, noon, midnight, tomorrow, "11:59", "11.59".
- * 5. Three or four digits are a clock time: "1159", "930", "0930", "1730".
- * 6. One or two digits are minutes: "45", "90".
- * Returns null when the text is neither.
+ * Decides whether typed text means "for" or "until". "for …" and "until …" force a reading; otherwise
+ * forever words → indefinite, 1–2 digits → minutes, a unit → duration, anything else → clock time
+ * (am/pm, noon, tomorrow, "11:59", or 3–4 digits like "1159"). Null when it's neither.
  */
 export function parseWhen(input: string, now: Date = new Date()): When | null {
   const text = normalize(input);
-  if (!text) return null;
-
   const forced = /^for (.+)$/.exec(text);
   if (forced) return durationWhen(parseDuration(forced[1]));
-  if (/^(?:until|till|til|by|at) /.test(text)) return untilWhen(parseClockTime(text, now, true));
-
+  if (UNTIL.test(text)) return untilWhen(parseClockTime(text, now, true));
   if (INDEFINITE_WORDS.has(text)) return { kind: "indefinite" };
   if (/^\d{1,2}$/.test(text)) return durationWhen(positive(Number(text)));
-
-  if (/[a-z]/.test(text)) {
-    const minutes = parseUnits(text);
-    if (minutes !== null) return { kind: "for", minutes };
-  }
-  return untilWhen(parseClockTime(text, now));
+  const minutes = /[a-z]/.test(text) ? parseUnits(text) : null;
+  return minutes !== null ? { kind: "for", minutes } : untilWhen(parseClockTime(text, now));
 }
 
 function durationWhen(minutes: number | null): When | null {
@@ -201,8 +173,7 @@ export function formatSeconds(seconds: number): string {
   return formatMinutes(Math.max(1, Math.ceil(seconds / 60)));
 }
 
-/** "5:30 PM" style, in the user's locale. */
-export function formatClock(date: Date): string {
+function formatClock(date: Date): string {
   return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
@@ -218,60 +189,28 @@ function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
-export interface Preset {
-  key: string;
-  title: string;
-  subtitle: string;
-  keywords: string[];
-  when: When;
+/** A list row for a When: "2h" · "until 5:00 PM", "Until 11:59 PM" · "for 8h 59m", "Indefinitely". */
+export function describeWhen(when: When, now: Date = new Date()): { title: string; subtitle: string } {
+  if (when.kind === "indefinite") return { title: "Indefinitely", subtitle: "until you end it" };
+  if (when.kind === "until") {
+    return {
+      title: `Until ${formatClockDay(when.at, now)}`,
+      subtitle: `for ${formatMinutes(minutesUntil(when.at, now))}`,
+    };
+  }
+  const ends = new Date(now.getTime() + when.minutes * 60000);
+  return { title: formatMinutes(when.minutes), subtitle: `until ${formatClockDay(ends, now)}` };
 }
 
 /**
- * Parses the comma-separated presets preference into list items, in the order written.
- * Each entry is a duration ("1h", "3hrs", "90"), a clock time ("until 11:59pm", "11:59pm", "noon"),
- * or "∞" for no time limit. Durations are tried first, so "90" and "1:30" stay durations here; write
- * times with am/pm or "until". Junk and duplicates are dropped, and Indefinitely is added at the end
- * when the list doesn't have it, so it's always there.
+ * The comma-separated presets preference, read with the same rules as `awake`, in the order written.
+ * Junk and duplicates are dropped, and Indefinitely is always included (at the end unless placed).
  */
-export function parsePresets(input: string | undefined, now: Date = new Date()): Preset[] {
-  const presets = new Map<string, Preset>();
-  const add = (preset: Preset) => presets.has(preset.key) || presets.set(preset.key, preset);
-  for (const part of (input ?? "").split(",")) {
-    const text = part.trim();
-    if (!text) continue;
-    const minutes = parseDuration(text);
-    if (minutes === INDEFINITE) {
-      add(indefinitePreset());
-    } else if (minutes !== null) {
-      add({
-        key: `for:${minutes}`,
-        title: formatMinutes(minutes),
-        subtitle: `until ${formatClockDay(new Date(now.getTime() + minutes * 60000), now)}`,
-        keywords: [String(minutes), `${minutes}m`],
-        when: { kind: "for", minutes },
-      });
-    } else {
-      const at = parseClockTime(text, now, /^(?:until|till|til|by|at)\s/i.test(text));
-      if (!at) continue;
-      add({
-        key: `until:${at.getHours()}:${at.getMinutes()}`,
-        title: `Until ${formatClockDay(at, now)}`,
-        subtitle: `for ${formatMinutes(minutesUntil(at, now))}`,
-        keywords: ["until", text],
-        when: { kind: "until", at },
-      });
-    }
+export function parsePresets(input: string | undefined, now: Date = new Date()): When[] {
+  const presets = new Map<string, When>();
+  for (const part of `${input ?? ""},∞`.split(",")) {
+    const when = parseWhen(part, now);
+    if (when) presets.set(when.kind === "until" ? `until ${when.at.getTime()}` : JSON.stringify(when), when);
   }
-  add(indefinitePreset());
   return [...presets.values()];
-}
-
-function indefinitePreset(): Preset {
-  return {
-    key: "indefinite",
-    title: "Indefinitely",
-    subtitle: "until you end it",
-    keywords: ["forever", "infinite", "∞"],
-    when: { kind: "indefinite" },
-  };
 }

@@ -16,11 +16,9 @@ import {
   AmphetamineNotInstalledError,
   endSession,
   getStatus,
-  readDefaultDisplaySleepAllowed,
-  setClosedDisplayEnabled,
-  setDisplaySleepAllowed,
-  setDriveAliveEnabled,
-  setTriggersEnabled,
+  Option,
+  readDefaultDisplaySleep,
+  setOption,
   startSession,
   Status,
 } from "./amphetamine";
@@ -31,41 +29,30 @@ import {
   INDEFINITE,
   minutesUntil,
   parseDuration,
-  type When,
+  When,
 } from "./duration";
-import { type DisplayChoice, extendedMinutes, pickDisplay } from "./rules";
 import { clearAppWatch } from "./watcher";
 
-export type { DisplayChoice } from "./rules";
+export type DisplayChoice = "on" | "sleep";
 
 export function preferences(): ExtensionPreferences {
   return getPreferenceValues<ExtensionPreferences>();
 }
 
-/**
- * The display choice to use: an explicit one, else the extension preference, which by default
- * follows Amphetamine's own "Allow Display Sleep" setting.
- */
-export function resolveDisplay(choice?: string): Promise<DisplayChoice> {
-  return pickDisplay(choice, preferences().defaultDisplay, readDefaultDisplaySleepAllowed);
+/** An explicit display choice, else the preference, else Amphetamine's own setting. */
+export async function resolveDisplay(choice?: string): Promise<DisplayChoice> {
+  for (const value of [choice, preferences().defaultDisplay]) if (value === "on" || value === "sleep") return value;
+  return (await readDefaultDisplaySleep()) ? "sleep" : "on";
 }
 
 function displayLabel(display: DisplayChoice): string {
   return display === "sleep" ? "display may sleep" : "display on";
 }
 
-/** A preference the user typed that can't be read. Shown with a shortcut to the extension's preferences. */
-export class InvalidPreferenceError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "InvalidPreferenceError";
-  }
-}
+/** A preference that can't be read. Shown with a shortcut to the extension's preferences. */
+class InvalidPreferenceError extends Error {}
 
-/**
- * The default duration preference in minutes, or undefined to defer to Amphetamine's own default.
- * Throws InvalidPreferenceError for text that isn't a duration, rather than silently ignoring it.
- */
+/** The Default Duration preference in minutes, or undefined to use Amphetamine's own default. */
 export function defaultMinutes(): number | undefined {
   const text = preferences().defaultDuration?.trim();
   if (!text) return undefined;
@@ -96,7 +83,7 @@ export async function startUntil(target: Date, display?: string): Promise<string
   return `☕ Awake until ${formatClockDay(target)} (${formatMinutes(minutes)}) · ${displayLabel(choice)}`;
 }
 
-/** Starts whatever parseWhen or a preset decided: for some minutes, until a time, or indefinitely. */
+/** Starts what parseWhen or a preset decided. */
 export function startWhen(when: When, display?: string): Promise<string> {
   if (when.kind === "until") return startUntil(when.at, display);
   return startFor(when.kind === "for" ? when.minutes : INDEFINITE, display);
@@ -119,7 +106,7 @@ export async function toggle(): Promise<string> {
 }
 
 /**
- * Adds time to a timed session by restarting it with the combined duration, keeping its
+ * Amphetamine can't extend a session, so restart it with the remaining time plus `minutes`, keeping its
  * display and lid-closed settings. With no session running, starts one for `minutes`.
  */
 export async function extend(minutes: number): Promise<string> {
@@ -134,55 +121,39 @@ export async function extend(minutes: number): Promise<string> {
       return "Can't extend an app- or time-based session started in Amphetamine";
   }
 
-  const total = extendedMinutes(status.secondsRemaining, minutes);
-  await startSession(total, status.displaySleepAllowed);
+  const total = Math.ceil(status.secondsRemaining / 60) + minutes;
+  await startSession(total, status.displaySleep);
   // A new session takes the closed-display preference, so restore what the old one had.
-  const after = await getStatus();
-  if (after.closedDisplayEnabled !== status.closedDisplayEnabled) {
-    await setClosedDisplayEnabled(status.closedDisplayEnabled);
-  }
+  if ((await getStatus()).closedDisplay !== status.closedDisplay)
+    await setOption("closedDisplay", status.closedDisplay);
   await refreshMenuBar();
   return `➕ Added ${formatMinutes(minutes)} · ${formatMinutes(total)} left`;
 }
 
-export async function toggleDisplaySleep(): Promise<string> {
-  const status = await getStatus();
-  const allow = !status.displaySleepAllowed;
-  await setDisplaySleepAllowed(allow);
-  await refreshMenuBar();
-  const scope = status.active ? "this session" : "future sessions";
-  return allow ? `🌙 Display may sleep for ${scope}` : `🖥️ Display stays on for ${scope}`;
-}
+/** Titles for the UI, and HUD messages for turning each option on and off. */
+export const OPTION_TEXT: Record<Option, { title: string; on: string; off: string }> = {
+  displaySleep: { title: "Allow Display Sleep", on: "🌙 Display may sleep", off: "🖥️ Display stays on" },
+  closedDisplay: {
+    title: "Stay Awake with Lid Closed",
+    on: "💻 Stays awake with the lid closed",
+    off: "💻 Sleeps when the lid closes",
+  },
+  triggers: { title: "Triggers", on: "▶️ Triggers on", off: "⏸️ Triggers off" },
+  driveAlive: { title: "Drive Alive", on: "💾 Drive Alive on", off: "💾 Drive Alive off" },
+};
 
-export async function toggleClosedDisplay(): Promise<string> {
-  const status = await getStatus();
-  const enable = !status.closedDisplayEnabled;
-  await setClosedDisplayEnabled(enable);
+export async function toggleOption(option: Option): Promise<string> {
+  const on = !(await getStatus())[option];
+  await setOption(option, on);
   await refreshMenuBar();
-  const scope = status.active ? "this session" : "future sessions";
-  return enable ? `💻 Stays awake with the lid closed for ${scope}` : `💻 Sleeps when the lid closes for ${scope}`;
-}
-
-export async function toggleTriggers(): Promise<string> {
-  const status = await getStatus();
-  await setTriggersEnabled(!status.triggersEnabled);
-  await refreshMenuBar();
-  return status.triggersEnabled ? "⏸️ Triggers turned off" : "▶️ Triggers turned on";
-}
-
-export async function toggleDriveAlive(): Promise<string> {
-  const status = await getStatus();
-  await setDriveAliveEnabled(!status.driveAliveEnabled);
-  await refreshMenuBar();
-  return status.driveAliveEnabled ? "💾 Drive Alive turned off" : "💾 Drive Alive turned on";
+  return OPTION_TEXT[option][on ? "on" : "off"];
 }
 
 /** One-line summary like "Awake · 42m left · display on". */
 export function describe(status: Status): string {
   if (!status.running) return "Amphetamine isn't running";
   if (!status.active) return "No active session · your Mac can sleep";
-  const display = status.displaySleepAllowed ? "display may sleep" : "display on";
-  return `Awake · ${remainingLabel(status)} · ${display}`;
+  return `Awake · ${remainingLabel(status)} · ${displayLabel(status.displaySleep ? "sleep" : "on")}`;
 }
 
 export function remainingLabel(status: Status): string {
@@ -209,7 +180,7 @@ export async function refreshMenuBar(): Promise<void> {
   }
 }
 
-/** Shows `message` as a HUD, or a helpful toast when something fails. For no-view commands. */
+/** Shows the result as a HUD, or a toast when something fails. For no-view commands. */
 export async function runWithHUD(action: () => Promise<string>): Promise<void> {
   try {
     await showHUD(await action());

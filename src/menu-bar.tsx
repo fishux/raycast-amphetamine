@@ -14,25 +14,23 @@ import {
 import { useCachedPromise } from "@raycast/utils";
 import { execFile } from "child_process";
 import { promisify } from "util";
-import { endSession, getStatus, launchAmphetamine, openAmphetamine, Status } from "./amphetamine";
-import { formatClockDay, formatSeconds, parsePresets } from "./duration";
+import { endSession, getStatus, openAmphetamine, OPTIONS, Status } from "./amphetamine";
+import { describeWhen, formatClockDay, formatSeconds, parsePresets } from "./duration";
 import {
   describe,
   extend,
   preferences,
   remainingLabel,
+  OPTION_TEXT,
   showError,
   startWhen,
   stop,
-  toggleClosedDisplay,
-  toggleDisplaySleep,
-  toggleDriveAlive,
-  toggleTriggers,
+  toggleOption,
 } from "./session";
-import { Battery, batteryGuardAction, parseBattery, parseBatteryThreshold } from "./rules";
+import { batteryGuardAction } from "./battery";
 import { AppWatch, clearAppWatch, getAppWatch, watchFor } from "./watcher";
 
-const GUARD_FIRED_KEY = "batteryGuardFired";
+const FIRED_KEY = "batteryGuardFired";
 
 export default function Command() {
   const prefs = getPreferenceValues<Preferences.MenuBar>();
@@ -67,7 +65,7 @@ export default function Command() {
         <MenuBarExtra.Item
           title="Launch Amphetamine"
           icon={Icon.Power}
-          onAction={() => perform(async () => (await launchAmphetamine(), "Amphetamine launched"))}
+          onAction={() => openAmphetamine().catch(showError)}
         />
       )}
 
@@ -90,13 +88,8 @@ export default function Command() {
 
       <MenuBarExtra.Section>
         <MenuBarExtra.Submenu title={status?.active ? "Replace Session" : "Start Session"} icon={Icon.Play}>
-          {presets.map((preset) => (
-            <MenuBarExtra.Item
-              key={preset.key}
-              title={preset.title}
-              subtitle={preset.subtitle}
-              onAction={() => perform(() => startWhen(preset.when))}
-            />
+          {presets.map((when, i) => (
+            <MenuBarExtra.Item key={i} {...describeWhen(when)} onAction={() => perform(() => startWhen(when))} />
           ))}
           <MenuBarExtra.Section>
             <MenuBarExtra.Item
@@ -113,18 +106,14 @@ export default function Command() {
 
       {status?.running && (
         <MenuBarExtra.Section title="Options">
-          <Toggle
-            title="Allow Display Sleep"
-            on={status.displaySleepAllowed}
-            onAction={() => perform(toggleDisplaySleep)}
-          />
-          <Toggle
-            title="Stay Awake with Lid Closed"
-            on={status.closedDisplayEnabled}
-            onAction={() => perform(toggleClosedDisplay)}
-          />
-          <Toggle title="Triggers" on={status.triggersEnabled} onAction={() => perform(toggleTriggers)} />
-          <Toggle title="Drive Alive" on={status.driveAliveEnabled} onAction={() => perform(toggleDriveAlive)} />
+          {OPTIONS.map((option) => (
+            <MenuBarExtra.Item
+              key={option}
+              title={OPTION_TEXT[option].title}
+              icon={status[option] ? { source: Icon.CheckCircle, tintColor: Color.Green } : Icon.Circle}
+              onAction={() => perform(() => toggleOption(option))}
+            />
+          ))}
         </MenuBarExtra.Section>
       )}
 
@@ -150,7 +139,7 @@ function StatusSection(props: { status: Status; watch?: AppWatch; onStopWatching
         title={status.active ? `Awake · ${remainingLabel(status)}${ends}` : describe(status)}
         icon={status.active ? { source: Icon.Pill, tintColor: Color.Green } : Icon.Moon}
       />
-      {watch && status.active && (
+      {watch && (
         <MenuBarExtra.Item
           title={`While ${watch.name} runs`}
           subtitle="Stop Watching"
@@ -162,21 +151,9 @@ function StatusSection(props: { status: Status; watch?: AppWatch; onStopWatching
   );
 }
 
-function Toggle(props: { title: string; on: boolean; onAction: () => void }) {
-  return (
-    <MenuBarExtra.Item
-      title={props.title}
-      icon={props.on ? { source: Icon.CheckCircle, tintColor: Color.Green } : Icon.Circle}
-      onAction={props.onAction}
-    />
-  );
-}
-
 function countdown(status: Status): string | undefined {
-  if (!status.active) return undefined;
   if (status.kind === "timed") return formatSeconds(status.secondsRemaining);
-  if (status.kind === "indefinite") return "∞";
-  return undefined;
+  return status.kind === "indefinite" ? "∞" : undefined;
 }
 
 async function stopWatching(): Promise<string> {
@@ -187,38 +164,25 @@ async function stopWatching(): Promise<string> {
 async function load(lowBatteryThreshold: string | undefined) {
   let status = await getStatus();
   if (await applyBatteryGuard(status, lowBatteryThreshold)) status = await getStatus();
-  const watch = watchFor(status, await getAppWatch());
-  return { status, watch };
+  return { status, watch: watchFor(status, await getAppWatch()) };
 }
 
-/** Runs the low-battery guard (see batteryGuardAction). Returns true when it ended a session. */
+/** Ends the session on low battery (see batteryGuardAction). Returns true when it did. */
 async function applyBatteryGuard(status: Status, threshold: string | undefined): Promise<boolean> {
-  const limit = parseBatteryThreshold(threshold);
-  if (limit === undefined) return false;
-  const battery = await readBattery();
-  const action = batteryGuardAction({
-    limit,
-    battery,
-    sessionActive: status.active,
-    alreadyFired: Boolean(await LocalStorage.getItem(GUARD_FIRED_KEY)),
-  });
-  if (action === "reset") await LocalStorage.removeItem(GUARD_FIRED_KEY);
-  if (action !== "end" || !battery) return false;
+  if (!threshold?.trim()) return false;
+  const pmset = await promisify(execFile)("/usr/bin/pmset", ["-g", "batt"]).then(
+    (result) => result.stdout,
+    () => undefined,
+  );
+  const action = batteryGuardAction(threshold, pmset, status.active, Boolean(await LocalStorage.getItem(FIRED_KEY)));
+  if (action === "reset") await LocalStorage.removeItem(FIRED_KEY);
+  if (action !== "end") return false;
 
-  await LocalStorage.setItem(GUARD_FIRED_KEY, true);
+  await LocalStorage.setItem(FIRED_KEY, true);
   await clearAppWatch();
   await endSession();
   if (environment.launchType === LaunchType.Background) {
-    await showHUD(`🔋 Battery at ${battery.percent}%. Amphetamine session ended`).catch(() => undefined);
+    await showHUD("🔋 Low battery. Amphetamine session ended").catch(() => undefined);
   }
   return true;
-}
-
-async function readBattery(): Promise<Battery | undefined> {
-  try {
-    const { stdout } = await promisify(execFile)("/usr/bin/pmset", ["-g", "batt"]);
-    return parseBattery(stdout);
-  } catch {
-    return undefined;
-  }
 }
