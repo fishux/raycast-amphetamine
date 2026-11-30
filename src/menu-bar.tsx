@@ -7,7 +7,6 @@ import {
   LaunchType,
   LocalStorage,
   MenuBarExtra,
-  open,
   openCommandPreferences,
   showHUD,
   Keyboard,
@@ -15,7 +14,7 @@ import {
 import { useCachedPromise } from "@raycast/utils";
 import { execFile } from "child_process";
 import { promisify } from "util";
-import { endSession, getStatus, launchAmphetamine, setDriveAliveEnabled, Status } from "./amphetamine";
+import { endSession, getStatus, launchAmphetamine, openAmphetamine, Status } from "./amphetamine";
 import { formatClock, formatMinutes, formatSeconds, INDEFINITE, parsePresets } from "./duration";
 import {
   describe,
@@ -27,9 +26,11 @@ import {
   stop,
   toggleClosedDisplay,
   toggleDisplaySleep,
+  toggleDriveAlive,
   toggleTriggers,
 } from "./session";
-import { AppWatch, clearAppWatch, getAppWatch } from "./watcher";
+import { Battery, batteryGuardAction, parseBattery, parseBatteryThreshold } from "./rules";
+import { AppWatch, clearAppWatch, getAppWatch, watchFor } from "./watcher";
 
 const GUARD_FIRED_KEY = "batteryGuardFired";
 
@@ -124,16 +125,7 @@ export default function Command() {
             onAction={() => perform(toggleClosedDisplay)}
           />
           <Toggle title="Triggers" on={status.triggersEnabled} onAction={() => perform(toggleTriggers)} />
-          <Toggle
-            title="Drive Alive"
-            on={status.driveAliveEnabled}
-            onAction={() =>
-              perform(async () => {
-                await setDriveAliveEnabled(!status.driveAliveEnabled);
-                return status.driveAliveEnabled ? "Drive Alive turned off" : "Drive Alive turned on";
-              })
-            }
-          />
+          <Toggle title="Drive Alive" on={status.driveAliveEnabled} onAction={() => perform(toggleDriveAlive)} />
         </MenuBarExtra.Section>
       )}
 
@@ -141,7 +133,7 @@ export default function Command() {
         <MenuBarExtra.Item
           title="Open Amphetamine"
           icon={Icon.AppWindow}
-          onAction={() => open("/Applications/Amphetamine.app")}
+          onAction={() => openAmphetamine().catch(showError)}
         />
         <MenuBarExtra.Item title="Configure Menu Bar…" icon={Icon.Gear} onAction={openCommandPreferences} />
       </MenuBarExtra.Section>
@@ -196,26 +188,23 @@ async function stopWatching(): Promise<string> {
 async function load(lowBatteryThreshold: string | undefined) {
   let status = await getStatus();
   if (await applyBatteryGuard(status, lowBatteryThreshold)) status = await getStatus();
-  const watch = status.active ? await getAppWatch() : undefined;
+  const watch = watchFor(status, await getAppWatch());
   return { status, watch };
 }
 
-/**
- * Ends the session once per discharge when on battery at or below the threshold, so a session the
- * user restarts afterwards isn't killed again until the Mac has been back on power.
- * Returns true when it ended a session.
- */
+/** Runs the low-battery guard (see batteryGuardAction). Returns true when it ended a session. */
 async function applyBatteryGuard(status: Status, threshold: string | undefined): Promise<boolean> {
-  const limit = Number(threshold?.trim().replace(/%$/, ""));
-  if (!threshold?.trim() || !Number.isFinite(limit) || limit <= 0) return false;
-
+  const limit = parseBatteryThreshold(threshold);
+  if (limit === undefined) return false;
   const battery = await readBattery();
-  if (!battery) return false;
-  if (!battery.onBattery) {
-    await LocalStorage.removeItem(GUARD_FIRED_KEY);
-    return false;
-  }
-  if (!status.active || battery.percent > limit || (await LocalStorage.getItem(GUARD_FIRED_KEY))) return false;
+  const action = batteryGuardAction({
+    limit,
+    battery,
+    sessionActive: status.active,
+    alreadyFired: Boolean(await LocalStorage.getItem(GUARD_FIRED_KEY)),
+  });
+  if (action === "reset") await LocalStorage.removeItem(GUARD_FIRED_KEY);
+  if (action !== "end" || !battery) return false;
 
   await LocalStorage.setItem(GUARD_FIRED_KEY, true);
   await clearAppWatch();
@@ -226,12 +215,10 @@ async function applyBatteryGuard(status: Status, threshold: string | undefined):
   return true;
 }
 
-async function readBattery(): Promise<{ onBattery: boolean; percent: number } | undefined> {
+async function readBattery(): Promise<Battery | undefined> {
   try {
     const { stdout } = await promisify(execFile)("/usr/bin/pmset", ["-g", "batt"]);
-    const percent = /(\d+)%/.exec(stdout);
-    if (!percent) return undefined; // Desktop Mac without a battery.
-    return { onBattery: stdout.includes("'Battery Power'"), percent: Number(percent[1]) };
+    return parseBattery(stdout);
   } catch {
     return undefined;
   }

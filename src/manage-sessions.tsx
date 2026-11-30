@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Color, Icon, Keyboard, List, open, showHUD } from "@raycast/api";
+import { Action, ActionPanel, Color, Icon, Keyboard, List, showHUD, showToast, Toast } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { ReactNode, useState } from "react";
 import {
@@ -6,7 +6,7 @@ import {
   AmphetamineNotInstalledError,
   getStatus,
   launchAmphetamine,
-  setDriveAliveEnabled,
+  openAmphetamine,
   Status,
 } from "./amphetamine";
 import {
@@ -22,7 +22,6 @@ import {
   describe,
   extend,
   preferences,
-  refreshMenuBar,
   remainingLabel,
   resolveDisplay,
   showError,
@@ -31,15 +30,16 @@ import {
   stop,
   toggleClosedDisplay,
   toggleDisplaySleep,
+  toggleDriveAlive,
   toggleTriggers,
 } from "./session";
-import { clearAppWatch, getAppWatch } from "./watcher";
+import { clearAppWatch, getAppWatch, watchFor } from "./watcher";
 
 export default function Command() {
   const [searchText, setSearchText] = useState("");
   const { data, isLoading, revalidate, error } = usePromise(async () => {
     const [status, watch] = await Promise.all([getStatus(), getAppWatch()]);
-    return { status, watch };
+    return { status, watch: watchFor(status, watch) };
   });
   const status = data?.status;
   const presets = parsePresets(preferences().presets);
@@ -50,8 +50,13 @@ export default function Command() {
   async function perform(action: () => Promise<string>, close = true) {
     try {
       const message = await action();
-      if (close) await showHUD(message);
-      else revalidate();
+      if (close) {
+        await showHUD(message);
+      } else {
+        // Stay open, but still say what happened (extend can refuse, toggles change scope).
+        revalidate();
+        await showToast({ style: Toast.Style.Success, title: message });
+      }
     } catch (err) {
       await showError(err);
     }
@@ -86,18 +91,22 @@ export default function Command() {
           shortcut={Keyboard.Shortcut.Common.Remove}
           onAction={() => perform(stop)}
         />
-        <Action
-          title="Add 15 Minutes"
-          icon={Icon.Plus}
-          shortcut={{ modifiers: ["cmd"], key: "=" }}
-          onAction={() => perform(() => extend(15), false)}
-        />
-        <Action
-          title="Add 1 Hour"
-          icon={Icon.PlusCircle}
-          shortcut={{ modifiers: ["cmd", "shift"], key: "=" }}
-          onAction={() => perform(() => extend(60), false)}
-        />
+        {status?.kind === "timed" && (
+          <>
+            <Action
+              title="Add 15 Minutes"
+              icon={Icon.Plus}
+              shortcut={{ modifiers: ["cmd"], key: "=" }}
+              onAction={() => perform(() => extend(15), false)}
+            />
+            <Action
+              title="Add 1 Hour"
+              icon={Icon.PlusCircle}
+              shortcut={{ modifiers: ["cmd", "shift"], key: "=" }}
+              onAction={() => perform(() => extend(60), false)}
+            />
+          </>
+        )}
         <Action
           title={status?.displaySleepAllowed ? "Keep Display Awake" : "Allow Display Sleep"}
           icon={status?.displaySleepAllowed ? Icon.Desktop : Icon.Moon}
@@ -249,13 +258,7 @@ export default function Command() {
             title="Drive Alive"
             on={status.driveAliveEnabled}
             icon={Icon.HardDrive}
-            onToggle={() =>
-              perform(async () => {
-                await setDriveAliveEnabled(!status.driveAliveEnabled);
-                await refreshMenuBar();
-                return "Drive Alive updated";
-              }, false)
-            }
+            onToggle={() => perform(toggleDriveAlive, false)}
           />
           <List.Item
             icon={Icon.Gear}
@@ -263,8 +266,12 @@ export default function Command() {
             subtitle="Set up Triggers, schedules, and notifications"
             actions={
               <ActionPanel>
-                <Action.Open title="Open Amphetamine" target="/Applications/Amphetamine.app" />
-                <Action title="Open in Mac App Store" icon={Icon.Globe} onAction={() => open(AMPHETAMINE_STORE_URL)} />
+                <Action
+                  title="Open Amphetamine"
+                  icon={Icon.AppWindow}
+                  onAction={() => openAmphetamine().catch(showError)}
+                />
+                <Action.OpenInBrowser title="Open in Mac App Store" url={AMPHETAMINE_STORE_URL} />
               </ActionPanel>
             }
           />

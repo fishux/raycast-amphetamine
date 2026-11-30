@@ -1,6 +1,6 @@
 import { getStatus } from "../amphetamine";
 import { describe } from "../session";
-import { getAppWatch } from "../watcher";
+import { getAppWatch, watchFor } from "../watcher";
 
 /** Reports the current Amphetamine session and settings. */
 export default async function tool() {
@@ -10,6 +10,6 @@ export default async function tool() {
     ...status,
     minutesRemaining: status.kind === "timed" ? Math.ceil(status.secondsRemaining / 60) : null,
     endsAt: status.kind === "timed" ? new Date(Date.now() + status.secondsRemaining * 1000).toISOString() : null,
-    awakeWhileAppRuns: status.active && watch ? watch.name : null,
+    awakeWhileAppRuns: watchFor(status, watch)?.name ?? null,
   };
 }

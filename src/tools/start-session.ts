@@ -18,6 +18,12 @@ export default async function tool(input: Input) {
     if (!target) throw new Error(`"${input.until}" isn't a clock time. Use a form like 17:30 or 5pm.`);
     return startUntil(target, display);
   }
-  const minutes = input.minutes === undefined ? undefined : Math.max(0, Math.round(input.minutes));
+  if (input.minutes === undefined) return startFor(undefined, display);
+  // Reject rather than clamp: clamping a negative to 0 would silently mean "no time limit".
+  if (!Number.isFinite(input.minutes) || input.minutes < 0) {
+    throw new Error("minutes must be 0 (no time limit) or a positive number");
+  }
+  // Only an explicit 0 means indefinite; a fraction like 0.3 rounds up to 1 minute.
+  const minutes = input.minutes === 0 ? 0 : Math.max(1, Math.round(input.minutes));
   return startFor(minutes, display);
 }

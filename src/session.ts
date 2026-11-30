@@ -1,6 +1,15 @@
 // High-level session operations shared by commands, the menu bar, the list view and AI tools.
 // Each returns a short sentence suitable for a HUD or an AI tool result.
-import { getPreferenceValues, launchCommand, LaunchType, open, showHUD, showToast, Toast } from "@raycast/api";
+import {
+  getPreferenceValues,
+  launchCommand,
+  LaunchType,
+  open,
+  openExtensionPreferences,
+  showHUD,
+  showToast,
+  Toast,
+} from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
 import {
   AMPHETAMINE_STORE_URL,
@@ -10,14 +19,16 @@ import {
   readDefaultDisplaySleepAllowed,
   setClosedDisplayEnabled,
   setDisplaySleepAllowed,
+  setDriveAliveEnabled,
   setTriggersEnabled,
   startSession,
   Status,
 } from "./amphetamine";
 import { formatClock, formatMinutes, formatSeconds, INDEFINITE, minutesUntil, parseDuration } from "./duration";
+import { type DisplayChoice, extendedMinutes, pickDisplay } from "./rules";
 import { clearAppWatch } from "./watcher";
 
-export type DisplayChoice = "on" | "sleep";
+export type { DisplayChoice } from "./rules";
 
 export function preferences(): ExtensionPreferences {
   return getPreferenceValues<ExtensionPreferences>();
@@ -27,22 +38,34 @@ export function preferences(): ExtensionPreferences {
  * The display choice to use: an explicit one, else the extension preference, which by default
  * follows Amphetamine's own "Allow Display Sleep" setting.
  */
-export async function resolveDisplay(choice?: string): Promise<DisplayChoice> {
-  if (choice === "on" || choice === "sleep") return choice;
-  const preference = preferences().defaultDisplay;
-  if (preference === "on" || preference === "sleep") return preference;
-  return (await readDefaultDisplaySleepAllowed()) ? "sleep" : "on";
+export function resolveDisplay(choice?: string): Promise<DisplayChoice> {
+  return pickDisplay(choice, preferences().defaultDisplay, readDefaultDisplaySleepAllowed);
 }
 
 function displayLabel(display: DisplayChoice): string {
   return display === "sleep" ? "display may sleep" : "display on";
 }
 
-/** The default duration preference in minutes, or undefined to defer to Amphetamine's own default. */
+/** A preference the user typed that can't be read. Shown with a shortcut to the extension's preferences. */
+export class InvalidPreferenceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidPreferenceError";
+  }
+}
+
+/**
+ * The default duration preference in minutes, or undefined to defer to Amphetamine's own default.
+ * Throws InvalidPreferenceError for text that isn't a duration, rather than silently ignoring it.
+ */
 export function defaultMinutes(): number | undefined {
   const text = preferences().defaultDuration?.trim();
   if (!text) return undefined;
-  return parseDuration(text) ?? undefined;
+  const minutes = parseDuration(text);
+  if (minutes === null) {
+    throw new InvalidPreferenceError(`Default Duration "${text}" isn't a duration. Try 1h, 45, or ∞`);
+  }
+  return minutes;
 }
 
 export async function startFor(minutes: number | undefined, display?: string): Promise<string> {
@@ -96,7 +119,7 @@ export async function extend(minutes: number): Promise<string> {
       return "Can't extend an app- or time-based session started in Amphetamine";
   }
 
-  const total = Math.ceil(status.secondsRemaining / 60) + minutes;
+  const total = extendedMinutes(status.secondsRemaining, minutes);
   await startSession(total, status.displaySleepAllowed);
   // A new session takes the closed-display preference, so restore what the old one had.
   const after = await getStatus();
@@ -130,6 +153,13 @@ export async function toggleTriggers(): Promise<string> {
   await setTriggersEnabled(!status.triggersEnabled);
   await refreshMenuBar();
   return status.triggersEnabled ? "⏸️ Triggers turned off" : "▶️ Triggers turned on";
+}
+
+export async function toggleDriveAlive(): Promise<string> {
+  const status = await getStatus();
+  await setDriveAliveEnabled(!status.driveAliveEnabled);
+  await refreshMenuBar();
+  return status.driveAliveEnabled ? "💾 Drive Alive turned off" : "💾 Drive Alive turned on";
 }
 
 /** One-line summary like "Awake · 42m left · display on". */
@@ -180,6 +210,15 @@ export async function showError(error: unknown): Promise<void> {
       title: "Amphetamine isn't installed",
       message: "It's free on the Mac App Store",
       primaryAction: { title: "Open Mac App Store", onAction: () => open(AMPHETAMINE_STORE_URL) },
+    });
+    return;
+  }
+  if (error instanceof InvalidPreferenceError) {
+    await showToast({
+      style: Toast.Style.Failure,
+      title: "Check your preferences",
+      message: error.message,
+      primaryAction: { title: "Open Extension Preferences", onAction: () => openExtensionPreferences() },
     });
     return;
   }
