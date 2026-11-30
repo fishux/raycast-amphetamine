@@ -73,9 +73,28 @@ test("formatMinutes", () => {
   assert.equal(formatMinutes(1500), "1d 1h");
 });
 
-test("parsePresets sorts, dedupes and skips junk", () => {
-  assert.deepEqual(parsePresets("1h, 15m, junk, 60, 30"), [15, 30, 60]);
-  assert.deepEqual(parsePresets(undefined), []);
+test("parsePresets keeps order, dedupes, skips junk and always ends with Indefinitely", () => {
+  const now = new Date(2026, 10, 30, 15, 0);
+  const keys = (input: string | undefined) => parsePresets(input, now).map((preset) => preset.key);
+  assert.deepEqual(keys("1h, 15m, junk, 60, 30"), ["for:60", "for:15", "for:30", "indefinite"]);
+  assert.deepEqual(keys(undefined), ["indefinite"]);
+  assert.deepEqual(keys("∞, 1h"), ["indefinite", "for:60"], "Indefinitely stays where it's written");
+  assert.deepEqual(keys("90, 1:30"), ["for:90", "indefinite"], "numbers and h:mm stay durations in presets");
+});
+
+test("parsePresets reads the default list", () => {
+  const now = new Date(2026, 10, 30, 15, 0);
+  const presets = parsePresets("1 Hr, 3hrs, Until 11:59PM, Indefinitely", now);
+  assert.deepEqual(
+    presets.map((preset) => preset.key),
+    ["for:60", "for:180", "until:23:59", "indefinite"],
+  );
+  assert.deepEqual(presets[2].when, { kind: "until", at: new Date(2026, 10, 30, 23, 59) });
+  assert.equal(presets[2].subtitle, "for 8h 59m");
+  assert.match(presets[2].title, /^Until 11:59/);
+  assert.equal(presets[3].title, "Indefinitely");
+  assert.equal(parsePresets("until 5", now)[0].key, "until:17:0", "until allows a bare hour");
+  assert.equal(parsePresets("5", now)[0].key, "for:5", "a bare number is minutes");
 });
 
 // Monday 30 Nov 2026, 3:00 PM.

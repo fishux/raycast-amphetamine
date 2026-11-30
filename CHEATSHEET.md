@@ -90,5 +90,6 @@ The URL keeps `start-session` even though the command is now called Awake.
 ## Things to know
 
 - **Starting replaces.** Any start replaces the current session, including a Trigger session.
-- **Preferences are durations.** Default Duration and Presets read `1:30` as 1h 30m and `120` as 120 minutes, because there's no "until" there.
+- **Default Duration is duration-only.** It reads `1:30` as 1h 30m and `120` as 120 minutes.
+- **Presets take durations or times**, in the order you write them. The default is `1h, 3h, until 11:59pm, ∞`. Durations are tried first, so write times with am/pm or `until` (`until 11:59pm`, `5pm`). A plain `1:30` there is 1h 30m. Indefinitely is always shown, at the end unless you place `∞` yourself.
 - **Unreadable input does nothing.** You get a `❓ Couldn't read …` HUD and no session starts. Inputs like `999`, `1260`, `25pm` and `until 2h` (after `awake`) aren't valid.

@@ -24,7 +24,15 @@ import {
   startSession,
   Status,
 } from "./amphetamine";
-import { formatClockDay, formatMinutes, formatSeconds, INDEFINITE, minutesUntil, parseDuration } from "./duration";
+import {
+  formatClockDay,
+  formatMinutes,
+  formatSeconds,
+  INDEFINITE,
+  minutesUntil,
+  parseDuration,
+  type When,
+} from "./duration";
 import { type DisplayChoice, extendedMinutes, pickDisplay } from "./rules";
 import { clearAppWatch } from "./watcher";
 
@@ -86,6 +94,12 @@ export async function startUntil(target: Date, display?: string): Promise<string
   await startSession(minutes, choice === "sleep");
   await refreshMenuBar();
   return `☕ Awake until ${formatClockDay(target)} (${formatMinutes(minutes)}) · ${displayLabel(choice)}`;
+}
+
+/** Starts whatever parseWhen or a preset decided: for some minutes, until a time, or indefinitely. */
+export function startWhen(when: When, display?: string): Promise<string> {
+  if (when.kind === "until") return startUntil(when.at, display);
+  return startFor(when.kind === "for" ? when.minutes : INDEFINITE, display);
 }
 
 export async function stop(): Promise<string> {

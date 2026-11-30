@@ -255,9 +255,9 @@
     {
       "name": "presets",
       "title": "Presets",
-      "description": "Comma-separated durations shown in Manage Sessions and the menu bar.",
+      "description": "Comma-separated durations or times shown in Manage Sessions and the menu bar, e.g. 1h, 3hrs, until 11:59pm, ∞. Write times with am/pm or until. Indefinitely is always included.",
       "type": "textfield",
-      "default": "15m, 30m, 1h, 2h, 4h, 8h",
+      "default": "1h, 3h, until 11:59pm, ∞",
       "required": false
     }
   ],

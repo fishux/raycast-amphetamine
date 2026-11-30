@@ -9,7 +9,15 @@ import {
   openAmphetamine,
   Status,
 } from "./amphetamine";
-import { formatClockDay, formatMinutes, INDEFINITE, minutesUntil, parsePresets, parseWhen } from "./duration";
+import {
+  formatClockDay,
+  formatMinutes,
+  INDEFINITE,
+  minutesUntil,
+  parsePresets,
+  parseWhen,
+  type When,
+} from "./duration";
 import {
   describe,
   extend,
@@ -19,6 +27,7 @@ import {
   showError,
   startFor,
   startUntil,
+  startWhen,
   stop,
   toggleClosedDisplay,
   toggleDisplaySleep,
@@ -205,23 +214,16 @@ export default function Command() {
 
       {!(typedMinutes !== null || typedTime) && (
         <List.Section title="Presets">
-          {presets.map((minutes) => (
+          {presets.map((preset) => (
             <List.Item
-              key={minutes}
-              icon={Icon.Clock}
-              title={formatMinutes(minutes)}
-              subtitle={`until ${formatClockDay(new Date(Date.now() + minutes * 60000))}`}
-              keywords={[String(minutes), `${minutes}m`]}
-              actions={startActions((display) => startFor(minutes, display))}
+              key={preset.key}
+              icon={presetIcon(preset.when)}
+              title={preset.title}
+              subtitle={preset.subtitle}
+              keywords={preset.keywords}
+              actions={startActions((display) => startWhen(preset.when, display))}
             />
           ))}
-          <List.Item
-            icon={Icon.Repeat}
-            title="Indefinitely"
-            subtitle="until you end it"
-            keywords={["forever", "infinite", "∞"]}
-            actions={startActions((display) => startFor(INDEFINITE, display))}
-          />
         </List.Section>
       )}
 
@@ -272,6 +274,12 @@ export default function Command() {
       )}
     </List>
   );
+}
+
+function presetIcon(when: When): Icon {
+  if (when.kind === "until") return Icon.Calendar;
+  if (when.kind === "indefinite") return Icon.Repeat;
+  return Icon.Clock;
 }
 
 function StatusItem(props: { status: Status; watchName?: string; actions: ReactNode }) {

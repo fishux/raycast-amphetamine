@@ -1,6 +1,6 @@
 import { LaunchProps, showHUD } from "@raycast/api";
-import { INDEFINITE, parseWhen } from "./duration";
-import { defaultMinutes, runWithHUD, startFor, startUntil } from "./session";
+import { parseWhen } from "./duration";
+import { defaultMinutes, runWithHUD, startFor, startWhen } from "./session";
 
 /**
  * "awake 2hrs", "awake 1159pm", "awake 1159", "awake ∞": parseWhen decides between "for" and "until".
@@ -17,6 +17,5 @@ export default async function Command(props: LaunchProps<{ arguments: Arguments.
     await showHUD(`❓ Couldn't read "${text}". Try 45, 2hrs, 1159pm, 1159, or ∞`);
     return;
   }
-  if (when.kind === "until") return runWithHUD(() => startUntil(when.at, display));
-  return runWithHUD(() => startFor(when.kind === "for" ? when.minutes : INDEFINITE, display));
+  return runWithHUD(() => startWhen(when, display));
 }

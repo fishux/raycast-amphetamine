@@ -15,14 +15,14 @@ import { useCachedPromise } from "@raycast/utils";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { endSession, getStatus, launchAmphetamine, openAmphetamine, Status } from "./amphetamine";
-import { formatClockDay, formatMinutes, formatSeconds, INDEFINITE, parsePresets } from "./duration";
+import { formatClockDay, formatSeconds, parsePresets } from "./duration";
 import {
   describe,
   extend,
   preferences,
   remainingLabel,
   showError,
-  startFor,
+  startWhen,
   stop,
   toggleClosedDisplay,
   toggleDisplaySleep,
@@ -90,15 +90,14 @@ export default function Command() {
 
       <MenuBarExtra.Section>
         <MenuBarExtra.Submenu title={status?.active ? "Replace Session" : "Start Session"} icon={Icon.Play}>
-          {presets.map((minutes) => (
+          {presets.map((preset) => (
             <MenuBarExtra.Item
-              key={minutes}
-              title={formatMinutes(minutes)}
-              subtitle={`until ${formatClockDay(new Date(Date.now() + minutes * 60000))}`}
-              onAction={() => perform(() => startFor(minutes))}
+              key={preset.key}
+              title={preset.title}
+              subtitle={preset.subtitle}
+              onAction={() => perform(() => startWhen(preset.when))}
             />
           ))}
-          <MenuBarExtra.Item title="Indefinitely" onAction={() => perform(() => startFor(INDEFINITE))} />
           <MenuBarExtra.Section>
             <MenuBarExtra.Item
               title="Custom Duration or Time…"

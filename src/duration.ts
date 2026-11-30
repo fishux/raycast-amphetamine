@@ -218,12 +218,60 @@ function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
-/** Parses the comma-separated presets preference, dropping anything unparseable and duplicates. */
-export function parsePresets(input: string | undefined): number[] {
-  const seen = new Set<number>();
+export interface Preset {
+  key: string;
+  title: string;
+  subtitle: string;
+  keywords: string[];
+  when: When;
+}
+
+/**
+ * Parses the comma-separated presets preference into list items, in the order written.
+ * Each entry is a duration ("1h", "3hrs", "90"), a clock time ("until 11:59pm", "11:59pm", "noon"),
+ * or "∞" for no time limit. Durations are tried first, so "90" and "1:30" stay durations here; write
+ * times with am/pm or "until". Junk and duplicates are dropped, and Indefinitely is added at the end
+ * when the list doesn't have it, so it's always there.
+ */
+export function parsePresets(input: string | undefined, now: Date = new Date()): Preset[] {
+  const presets = new Map<string, Preset>();
+  const add = (preset: Preset) => presets.has(preset.key) || presets.set(preset.key, preset);
   for (const part of (input ?? "").split(",")) {
-    const minutes = parseDuration(part);
-    if (minutes !== null && minutes !== INDEFINITE) seen.add(minutes);
+    const text = part.trim();
+    if (!text) continue;
+    const minutes = parseDuration(text);
+    if (minutes === INDEFINITE) {
+      add(indefinitePreset());
+    } else if (minutes !== null) {
+      add({
+        key: `for:${minutes}`,
+        title: formatMinutes(minutes),
+        subtitle: `until ${formatClockDay(new Date(now.getTime() + minutes * 60000), now)}`,
+        keywords: [String(minutes), `${minutes}m`],
+        when: { kind: "for", minutes },
+      });
+    } else {
+      const at = parseClockTime(text, now, /^(?:until|till|til|by|at)\s/i.test(text));
+      if (!at) continue;
+      add({
+        key: `until:${at.getHours()}:${at.getMinutes()}`,
+        title: `Until ${formatClockDay(at, now)}`,
+        subtitle: `for ${formatMinutes(minutesUntil(at, now))}`,
+        keywords: ["until", text],
+        when: { kind: "until", at },
+      });
+    }
   }
-  return [...seen].sort((a, b) => a - b);
+  add(indefinitePreset());
+  return [...presets.values()];
+}
+
+function indefinitePreset(): Preset {
+  return {
+    key: "indefinite",
+    title: "Indefinitely",
+    subtitle: "until you end it",
+    keywords: ["forever", "infinite", "∞"],
+    when: { kind: "indefinite" },
+  };
 }
